@@ -1,0 +1,19 @@
+{
+  "name": "g60-mail",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "npm run build && node --test",
+    "preview": "npm run build && node scripts/preview.js"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "postal-mime": "4.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261216.0"
+  }
+}

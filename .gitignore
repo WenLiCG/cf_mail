@@ -1,0 +1,10 @@
+node_modules/
+.env*
+.dev.vars*
+.cf/
+.wrangler/
+dist/
+*.local.*
+*.log
+*.dpapi
+*.eml
