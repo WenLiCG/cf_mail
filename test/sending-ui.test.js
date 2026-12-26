@@ -37,7 +37,8 @@ test('manual forwarding leaves recipients empty and keeps editable original cont
 test('normal inbox replies keep Reply-To and do not use sent recipients', () => {
   const fields = messageDraft({...sent, folder:'inbox', reply_to:'reply@example.org'})
   assert.equal(fields.to, 'reply@example.org')
-  assert.equal(fields.title, '回复邮件')
+  assert.equal(fields.title, 'Reply')
+  assert.equal(messageDraft({...sent, folder:'inbox'}, false, 'zh-CN').title, '回复邮件')
   assert.equal(fields.text, '')
   assert.deepEqual(fields.files, [])
 })

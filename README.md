@@ -1,6 +1,8 @@
-# cf_mail · G60 邮箱
+# cf_mail · G60 Mail
 
-G60 邮箱是一个中文网页邮箱，支持在同一工作区管理多个域名和邮箱。Cloudflare Workers 处理网页和来信，D1 保存索引，私有 R2 保存邮件原件和附件。可通过 Resend 发信。
+G60 Mail is a shared, multi-domain mailbox for Cloudflare Workers. It opens in English. Choose **中文** next to the mailbox logo to switch to Simplified Chinese, or **English** to switch back. The choice is saved in the current browser. Mail and drafts keep their original text.
+
+G60 邮箱支持在同一工作区管理多个域名和邮箱。界面默认英文，点击左上角的 **中文** 或 **English** 即可切换，当前浏览器会记住选择。切换时保留草稿和附件。Cloudflare Workers 处理网页和来信，D1 保存索引，私有 R2 保存邮件原件和附件。可通过 Resend 发信。
 
 **所有获准登录的用户共享邮件和管理权限。** 请在 Cloudflare Access 中只允许可信用户登录，并在 Worker 的 `OWNERS` 中登记对应邮箱。登录验证码只填在 Cloudflare 登录页。
 

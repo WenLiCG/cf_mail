@@ -86,7 +86,7 @@ async function fixture(t,bindings={}) {
   t.after(()=>mf.dispose());
   async function api(path,input,blocked=false) {
     const res=await mf.dispatchFetch(origin+'/api/'+path,input?{
-      method:'POST',headers:{Origin:origin,'X-Mail-Request':'1','Content-Type':'application/json'},
+      method:'POST',headers:{Origin:origin,'X-Mail-Language':'zh-CN','X-Mail-Request':'1','Content-Type':'application/json'},
       body:JSON.stringify(input)
     }:{});
     const data=await res.json();

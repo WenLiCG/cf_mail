@@ -1,58 +1,61 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="{{en|zh-CN}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>G60 邮箱</title>
+  <title>{{G60 Mail|G60 邮箱}}</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
 <main id="workspace" class="wide-list">
-  <aside aria-label="邮箱导航">
-    <div class="brand"><img src="/mark.svg" width="34" height="34" alt=""><strong>G60</strong> 邮箱</div>
-    <button class="primary" id="write" data-icon="compose" disabled>写信</button>
-    <nav aria-label="文件夹">
-      <button data-folder="inbox" aria-current="page" data-icon="inbox">收件箱 <span id="unread"></span></button>
-      <button data-folder="sent" data-icon="send">已发送</button>
-      <button data-folder="trash" data-icon="trash">回收站</button>
+  <aside aria-label="{{Mail navigation|邮箱导航}}">
+    <div class="brand-row">
+      <div class="brand"><img src="/mark.svg" width="34" height="34" alt=""><strong>G60</strong> {{Mail|邮箱}}</div>
+      <button type="button" id="language" data-icon="globe" title="{{Switch to Chinese|切换为英文}}" lang="{{zh-CN|en}}">{{中文|English}}</button>
+    </div>
+    <button class="primary" id="write" data-icon="compose" disabled>{{Compose|写信}}</button>
+    <nav aria-label="{{Folders|文件夹}}">
+      <button data-folder="inbox" aria-current="page" data-icon="inbox">{{Inbox|收件箱}} <span id="unread"></span></button>
+      <button data-folder="sent" data-icon="send">{{Sent|已发送}}</button>
+      <button data-folder="trash" data-icon="trash">{{Trash|回收站}}</button>
     </nav>
     <div class="account-switch">
-      <label for="mailbox">邮箱地址</label>
-      <select id="mailbox" disabled><option value="">全部邮箱</option></select>
+      <label for="mailbox">{{Mailbox|邮箱地址}}</label>
+      <select id="mailbox" disabled><option value="">{{All mailboxes|全部邮箱}}</option></select>
     </div>
-    <button id="manage" data-icon="settings" disabled>域名与邮箱</button>
+    <button id="manage" data-icon="settings" disabled>{{Domains &amp; mailboxes|域名与邮箱}}</button>
     <div class="profile">
       <span id="user" class="truncate"></span>
-      <a href="/cdn-cgi/access/logout" aria-label="退出登录" title="退出登录" data-icon="exit"></a>
+      <a href="/cdn-cgi/access/logout" aria-label="{{Sign out|退出登录}}" title="{{Sign out|退出登录}}" data-icon="exit"></a>
     </div>
   </aside>
   <section id="list" aria-labelledby="folder">
     <header>
-      <h1 id="folder">收件箱</h1>
-      <button id="refresh" data-icon="refresh" title="刷新" aria-label="刷新"></button>
+      <h1 id="folder">{{Inbox|收件箱}}</h1>
+      <button id="refresh" data-icon="refresh" title="{{Refresh|刷新}}" aria-label="{{Refresh|刷新}}"></button>
     </header>
     <form id="search" role="search">
       <label data-icon="search">
-        <input id="query" type="search" maxlength="100" autocomplete="off" aria-label="搜索当前文件夹的地址、主题和摘要" placeholder="搜索地址、主题或摘要">
+        <input id="query" type="search" maxlength="100" autocomplete="off" aria-label="{{Search addresses, subjects and previews in this folder|搜索当前文件夹的地址、主题和摘要}}" placeholder="{{Search addresses, subjects or previews|搜索地址、主题或摘要}}">
       </label>
     </form>
-    <div id="messages" tabindex="-1"><p class="loading">正在载入邮箱…</p></div>
+    <div id="messages" tabindex="-1"><p class="loading">{{Loading mail…|正在载入邮箱…}}</p></div>
     <footer id="pages" hidden>
-      <button data-icon="back" id="prev" aria-label="上一页"></button>
+      <button data-icon="back" id="prev" aria-label="{{Previous page|上一页}}"></button>
       <span id="page"></span>
-      <button data-icon="next" id="next" aria-label="下一页"></button>
+      <button data-icon="next" id="next" aria-label="{{Next page|下一页}}"></button>
     </footer>
   </section>
-  <section id="reader" aria-label="阅读邮件">
+  <section id="reader" aria-label="{{Message|阅读邮件}}">
     <header>
-      <button id="back" data-icon="back" aria-label="返回列表" title="返回列表"></button>
+      <button id="back" data-icon="back" aria-label="{{Back to list|返回列表}}" title="{{Back to list|返回列表}}"></button>
       <div id="tools" hidden>
-        <button id="reply" data-icon="reply">回复</button>
-        <button id="forwardMail" data-icon="forward" hidden>转发</button>
-        <button id="toggleRead" data-icon="mail">标为未读</button>
-        <button id="move" data-icon="trash">移到回收站</button>
+        <button id="reply" data-icon="reply">{{Reply|回复}}</button>
+        <button id="forwardMail" data-icon="forward" hidden>{{Forward|转发}}</button>
+        <button id="toggleRead" data-icon="mail">{{Mark unread|标为未读}}</button>
+        <button id="move" data-icon="trash">{{Move to trash|移到回收站}}</button>
       </div>
     </header>
     <article id="letter" tabindex="-1"></article>
@@ -62,134 +65,134 @@
 <dialog id="compose" aria-labelledby="composeTitle">
   <form id="draft" method="dialog">
     <header>
-      <h2 id="composeTitle">写信</h2>
-      <button type="button" id="minimize" data-icon="minimize" aria-label="收起，保留本页草稿" title="收起，保留本页草稿"></button>
+      <h2 id="composeTitle">{{Compose|写信}}</h2>
+      <button type="button" id="minimize" data-icon="minimize" aria-label="{{Minimize and keep this draft in this tab|收起，保留本页草稿}}" title="{{Minimize and keep this draft in this tab|收起，保留本页草稿}}"></button>
     </header>
-    <label class="field">发件人<select name="from" id="from" required></select></label>
-    <label class="field">收件人<input id="to" name="to" type="email" required multiple placeholder="多个地址用英文逗号分隔" autocomplete="off"></label>
+    <label class="field">{{From|发件人}}<select name="from" id="from" required></select></label>
+    <label class="field">{{To|收件人}}<input id="to" name="to" type="email" required multiple placeholder="{{Separate addresses with commas|多个地址用英文逗号分隔}}" autocomplete="off"></label>
     <details id="recipientList" hidden>
       <summary></summary>
       <p></p>
     </details>
-    <label class="field">主题<input id="subject" name="subject" required maxlength="300" placeholder="邮件主题"></label>
-    <textarea id="body" name="text" required maxlength="200000" aria-label="正文" placeholder="写下正文…"></textarea>
+    <label class="field">{{Subject|主题}}<input id="subject" name="subject" required maxlength="300" placeholder="{{Subject|邮件主题}}"></label>
+    <textarea id="body" name="text" required maxlength="200000" aria-label="{{Message body|正文}}" placeholder="{{Write a message…|写下正文…}}"></textarea>
     <div id="fileList"></div>
     <p id="sendHint" class="hint"></p>
     <div id="draftSetup" class="sending-notice" hidden>
-      <span>当前发件地址还不能发信。配置时会保留草稿。</span>
-      <button type="button" id="configureSender">配置发信</button>
+      <span>{{This address can’t send mail yet. Your draft will stay open during setup.|当前发件地址还不能发信。配置时会保留草稿。}}</span>
+      <button type="button" id="configureSender">{{Set up sending|配置发信}}</button>
     </div>
     <p id="sendError" class="error" role="alert"></p>
     <footer>
-      <button class="primary" id="send" data-icon="send" type="submit">发送</button>
+      <button class="primary" id="send" data-icon="send" type="submit">{{Send|发送}}</button>
       <input type="file" id="files" multiple hidden>
-      <button type="button" id="attach" data-icon="clip">添加附件</button>
-      <span class="size">最多 10 个，共 5 MiB</span>
-      <button type="button" id="discard" data-icon="trash" title="丢弃草稿" aria-label="丢弃草稿"></button>
+      <button type="button" id="attach" data-icon="clip">{{Attach files|添加附件}}</button>
+      <span class="size">{{Up to 10 files, 5 MiB total|最多 10 个，共 5 MiB}}</span>
+      <button type="button" id="discard" data-icon="trash" title="{{Discard draft|丢弃草稿}}" aria-label="{{Discard draft|丢弃草稿}}"></button>
     </footer>
   </form>
 </dialog>
 
 <dialog id="settings" aria-labelledby="settingsTitle">
   <header>
-    <h2 id="settingsTitle">域名与邮箱</h2>
-    <button id="closeSettings" data-icon="close" aria-label="关闭"></button>
+    <h2 id="settingsTitle">{{Domains &amp; mailboxes|域名与邮箱}}</h2>
+    <button id="closeSettings" data-icon="close" aria-label="{{Close|关闭}}"></button>
   </header>
   <div class="panel">
     <form id="addMailbox" method="dialog">
-      <label for="address">添加邮箱地址</label>
+      <label for="address">{{Add a mailbox|添加邮箱地址}}</label>
       <div>
         <input id="address" type="email" autocomplete="off" placeholder="hello@example.com" required maxlength="254">
-        <button class="primary" type="submit" data-icon="add">添加</button>
+        <button class="primary" type="submit" data-icon="add">{{Add|添加}}</button>
       </div>
-      <p class="hint">输入完整地址即可加入新域名。添加后点击「配置收发」检查路由和发信授权。</p>
+      <p class="hint">{{Enter a full email address to add a domain. Then open Mail setup to check routing and sending permissions.|输入完整地址即可加入新域名。添加后点击「配置收发」检查路由和发信授权。}}</p>
       <p class="hint" id="mailboxFeedback" role="status"></p>
       <p class="error" id="addError" role="alert"></p>
     </form>
     <div class="domain-heading">
-      <h3>已添加的邮箱</h3>
-      <button id="recheck" data-icon="refresh">检查 DNS</button>
+      <h3>{{Mailboxes|已添加的邮箱}}</h3>
+      <button id="recheck" data-icon="refresh">{{Check DNS|检查 DNS}}</button>
     </div>
-    <p class="hint">列表仅检查 DNS 格式。打开「配置收发」可对照当前 Resend 记录。检查不修改配置，实际收发请用外部邮箱测试。</p>
+    <p class="hint">{{This list only checks the format of DNS records. Open Mail setup to compare them with Resend’s current values. These checks make no changes. Test sending and receiving with an external mailbox.|列表仅检查 DNS 格式。打开「配置收发」可对照当前 Resend 记录。检查不修改配置，实际收发请用外部邮箱测试。}}</p>
     <div id="domains"></div>
     <div id="archived" class="domain" hidden>
-      <h3>已暂停的邮箱</h3>
-      <p class="hint">在邮箱下拉列表中选择已暂停的地址，可查看历史邮件。恢复使用后请检查收发设置。</p>
+      <h3>{{Paused mailboxes|已暂停的邮箱}}</h3>
+      <p class="hint">{{Select a paused address in the mailbox menu to read old messages. Check Mail setup after you resume it.|在邮箱下拉列表中选择已暂停的地址，可查看历史邮件。恢复使用后请检查收发设置。}}</p>
       <div id="archivedList"></div>
     </div>
-    <footer><span id="settingsUser" class="truncate"></span><a href="/cdn-cgi/access/logout" data-icon="exit">退出登录</a></footer>
+    <footer><span id="settingsUser" class="truncate"></span><a href="/cdn-cgi/access/logout" data-icon="exit">{{Sign out|退出登录}}</a></footer>
   </div>
 </dialog>
 
 <dialog id="removeDomain" aria-labelledby="removalTitle" aria-describedby="removalDomain removalScope">
   <header>
-    <h2 id="removalTitle">管理域名</h2>
-    <button id="closeRemoval" data-icon="close" aria-label="关闭确认窗口"></button>
+    <h2 id="removalTitle">{{Manage domain|管理域名}}</h2>
+    <button id="closeRemoval" data-icon="close" aria-label="{{Close confirmation|关闭确认窗口}}"></button>
   </header>
   <div class="panel">
     <h3 id="removalDomain"></h3>
     <p id="removalScope"></p>
-    <p class="hint">保留历史邮件、附件、收信 MX 和 Cloudflare 路由。原转发继续生效，其他地址在暂停期间拒收新邮件。</p>
+    <p class="hint">{{Existing mail, attachments, inbound MX records and Cloudflare routes will be kept. Forwarding stays active. Paused addresses without forwarding will reject new mail.|保留历史邮件、附件、收信 MX 和 Cloudflare 路由。原转发继续生效，其他地址在暂停期间拒收新邮件。}}</p>
     <label class="check" id="releaseOption">
       <input id="releaseResend" type="checkbox" autocomplete="off" aria-controls="cleanupOption releasePreview">
-      <b id="releaseLabel">同时删除 Resend 域名，释放名额</b>
+      <b id="releaseLabel">{{Also remove the domain from Resend to free up a slot|同时删除 Resend 域名，释放名额}}</b>
     </label>
     <label class="check" id="cleanupOption" hidden>
       <input id="cleanupDns" type="checkbox" autocomplete="off" aria-controls="cleanupPreview">
-      <span><b>同时清理 Resend 发信 DNS</b>，仅删除与当前团队配置一致的记录。勾选后先预览。</span>
+      <span><b>{{Also remove Resend’s sending DNS records|同时清理 Resend 发信 DNS}}</b>{{. Only records that match the current team’s settings will be removed. Select to preview.|，仅删除与当前团队配置一致的记录。勾选后先预览。}}</span>
     </label>
     <p class="hint" id="releaseStatus" role="status"></p>
     <p class="error" id="releaseError" role="alert"></p>
     <div id="releasePreview" hidden>
       <p id="releaseImpact"></p>
-      <p>本站将停用原发信密钥。恢复邮箱后，需重新验证域名并配置密钥才能发信。</p>
+      <p>{{This app will stop using the old sending key. After resuming the mailbox, verify the domain again and set up a key before sending.|本站将停用原发信密钥。恢复邮箱后，需重新验证域名并配置密钥才能发信。}}</p>
       <div id="cleanupPreview" hidden>
-        <p class="dns-risk" id="cleanupRisk">删除发信 DNS 可能影响共用这些记录的其他服务。请核对清单，确认已不再使用。</p>
+        <p class="dns-risk" id="cleanupRisk">{{Other services may rely on these DNS records. Review the list and confirm the records are no longer in use.|删除发信 DNS 可能影响共用这些记录的其他服务。请核对清单，确认已不再使用。}}</p>
         <div id="cleanupRows"></div>
         <p id="cleanupNote" class="hint" role="status"></p>
       </div>
       <div id="releaseConfirm">
-        <label for="releaseDomain">输入 <b id="releaseName"></b> 确认，预览 10 分钟内有效</label>
-        <input id="releaseDomain" type="text" placeholder="输入完整域名" autocomplete="off" autocapitalize="none"
+        <label for="releaseDomain">{{Type|输入}} <b id="releaseName"></b> {{to confirm. The preview expires in 10 minutes.|确认，预览 10 分钟内有效}}</label>
+        <input id="releaseDomain" type="text" placeholder="{{Enter the full domain name|输入完整域名}}" autocomplete="off" autocapitalize="none"
           spellcheck="false" maxlength="253" aria-describedby="releaseImpact releaseHint">
         <p class="hint" id="releaseHint" role="status"></p>
       </div>
     </div>
   </div>
   <footer>
-    <button id="cancelRemoval">取消</button>
-    <button class="primary" id="confirmRemoval" disabled>暂停全部邮箱</button>
+    <button id="cancelRemoval">{{Cancel|取消}}</button>
+    <button class="primary" id="confirmRemoval" disabled>{{Pause all mailboxes|暂停全部邮箱}}</button>
   </footer>
 </dialog>
 
 <dialog id="setup" aria-labelledby="setupTitle" aria-describedby="setupAddress">
   <header>
-    <h2 id="setupTitle">配置收发</h2>
-    <button id="closeSetup" data-icon="close" aria-label="关闭配置"></button>
+    <h2 id="setupTitle">{{Mail setup|配置收发}}</h2>
+    <button id="closeSetup" data-icon="close" aria-label="{{Close setup|关闭配置}}"></button>
   </header>
   <div class="panel" id="setupPanel">
     <div class="domain-heading">
       <h3 id="setupAddress"></h3>
-      <button id="checkSetupDns" data-icon="refresh">检查 DNS</button>
+      <button id="checkSetupDns" data-icon="refresh">{{Check DNS|检查 DNS}}</button>
     </div>
     <p class="hint" id="setupState"></p>
     <div class="dns" id="setupDns" role="status"></div>
     <div id="sendingNotice" class="sending-notice" hidden>
       <div role="status"><strong id="sendingTitle"></strong><p id="sendingDetail"></p></div>
-      <button type="button" id="authorizeSending" hidden>完成发信授权</button>
-      <button type="button" id="stopWaiting" hidden>停止等待</button>
+      <button type="button" id="authorizeSending" hidden>{{Finish setup|完成发信授权}}</button>
+      <button type="button" id="stopWaiting" hidden>{{Stop waiting|停止等待}}</button>
     </div>
-    <div class="setup-options" role="group" aria-label="配置方式">
-      <button data-pane="quick" aria-controls="quick">一键配置</button>
-      <button data-pane="routing" aria-controls="routing">收信</button>
-      <button data-pane="sending" aria-controls="sending">发信</button>
-      <button data-pane="forwarding" aria-controls="forwarding">转发</button>
-      <button data-pane="manual" aria-controls="manual">手动排查</button>
+    <div class="setup-options" role="group" aria-label="{{Setup options|配置方式}}">
+      <button data-pane="quick" aria-controls="quick">{{Quick setup|一键配置}}</button>
+      <button data-pane="routing" aria-controls="routing">{{Receive|收信}}</button>
+      <button data-pane="sending" aria-controls="sending">{{Send|发信}}</button>
+      <button data-pane="forwarding" aria-controls="forwarding">{{Forward|转发}}</button>
+      <button data-pane="manual" aria-controls="manual">{{Troubleshoot|手动排查}}</button>
     </div>
     <p class="hint" id="setupFeedback" role="status"></p>
     <p class="error" id="setupError" role="alert"></p>
     <section id="quick">
-      <h3>配置当前地址和所属域名</h3>
+      <h3>{{Set up this address and domain|配置当前地址和所属域名}}</h3>
       <p class="hint" id="quickInfo"></p>
       <label class="check">
         <input type="checkbox" id="quickConsent">
@@ -197,165 +200,165 @@
       </label>
     </section>
     <section id="routing">
-      <label for="routeMode">Cloudflare 收信规则</label>
+      <label for="routeMode">{{Cloudflare routing rules|Cloudflare 收信规则}}</label>
       <select id="routeMode">
-        <option value="exact">精确规则 · 仅配置当前地址</option>
-        <option value="check">仅检查 · 不修改 Cloudflare</option>
-        <option value="catch_all">兜底规则 · 应用于整个域名</option>
+        <option value="exact">{{Exact match · This address only|精确规则 · 仅配置当前地址}}</option>
+        <option value="check">{{Check only · No changes to Cloudflare|仅检查 · 不修改 Cloudflare}}</option>
+        <option value="catch_all">{{Catch-all · Entire domain|兜底规则 · 应用于整个域名}}</option>
       </select>
       <p class="hint" id="routeHint"></p>
       <label class="check" id="enableOption">
         <input type="checkbox" id="enableRouting">
-        允许启用该域名的 Email Routing 并添加收信 MX 和 SPF。使用其他收信服务时请先确认迁移计划。
+        {{Allow Email Routing for this domain and add inbound MX and SPF records. If you use another mail provider, confirm your migration plan first.|允许启用该域名的 Email Routing 并添加收信 MX 和 SPF。使用其他收信服务时请先确认迁移计划。}}
       </label>
       <label class="check" id="catchOption" hidden>
         <input type="checkbox" id="replaceDrop">
-        同意将兜底丢弃改为发往 g60-mail。未登记的地址会拒收，现有精确规则优先。
+        {{Route catch-all mail to g60-mail instead of dropping it. Unregistered addresses will reject mail. Exact matches take priority.|同意将兜底丢弃改为发往 g60-mail。未登记的地址会拒收，现有精确规则优先。}}
       </label>
     </section>
     <section id="mxMigration" hidden>
-      <p id="mxUnavailable" class="hint" hidden>覆盖现有根域 MX 需要长期 Cloudflare 管理授权。也可查看「手动排查」。</p>
+      <p id="mxUnavailable" class="hint" hidden>{{Replacing root MX records requires saved Cloudflare admin credentials. See Troubleshoot for manual steps.|覆盖现有根域 MX 需要长期 Cloudflare 管理授权。也可查看「手动排查」。}}</p>
       <label class="check" id="mxOption">
         <input type="checkbox" id="replaceMx" autocomplete="off" aria-controls="mxPreview">
-        <span><b>覆盖现有根域 MX</b>，切换整个域名的收信服务。勾选后先预览。</span>
+        <span><b>{{Replace root MX records|覆盖现有根域 MX}}</b>{{ to switch incoming mail for the entire domain. Select to preview.|，切换整个域名的收信服务。勾选后先预览。}}</span>
       </label>
       <p class="hint" id="mxProgress" role="status"></p>
       <p class="error" id="mxError" role="alert"></p>
       <div id="mxPreview" hidden>
-        <p id="mxRisk"><b data-domain></b> 将整域切换至 Cloudflare。本次仅接入当前地址，其他旧邮箱可能停收，请逐个配置。历史邮件不会迁移。请保留旧服务至原 MX 缓存到期。</p>
+        <p id="mxRisk"><b data-domain></b> {{will switch all incoming mail to Cloudflare. This step sets up only this address. Other mailboxes may stop receiving mail until you set them up individually. Old messages will not move. Keep the previous service active until the old MX cache expires.|将整域切换至 Cloudflare。本次仅接入当前地址，其他旧邮箱可能停收，请逐个配置。历史邮件不会迁移。请保留旧服务至原 MX 缓存到期。}}</p>
         <div class="mx-targets">
-          <div><b>现有 MX</b><div id="oldMx"></div></div>
-          <div><b>切换后的 MX</b><div id="newMx"></div></div>
+          <div><b>{{Current MX|现有 MX}}</b><div id="oldMx"></div></div>
+          <div><b>{{New MX|切换后的 MX}}</b><div id="newMx"></div></div>
         </div>
         <details id="mxSpf">
           <summary id="mxSpfSummary"></summary>
-          <p>当前 SPF</p><code id="oldSpf"></code>
-          <p>切换后的 SPF</p><code id="newSpf"></code>
+          <p>{{Current SPF|当前 SPF}}</p><code id="oldSpf"></code>
+          <p>{{New SPF|切换后的 SPF}}</p><code id="newSpf"></code>
         </details>
-        <p id="spfMxNotice" hidden>现有 SPF 使用 MX 判断发信来源。切换后请核对旧服务能否继续发信。</p>
-        <p><b>本域已添加的邮箱</b></p>
+        <p id="spfMxNotice" hidden>{{Your SPF record uses MX to authorize senders. After the switch, check whether the previous provider can still send mail.|现有 SPF 使用 MX 判断发信来源。切换后请核对旧服务能否继续发信。}}</p>
+        <p><b>{{Mailboxes on this domain|本域已添加的邮箱}}</b></p>
         <p class="hint" id="mxAddresses"></p>
-        <p class="hint">预览 10 分钟内有效。修改前自动备份，可在「手动排查」下载。</p>
-        <label for="mxDomain">输入 <b data-domain></b> 确认整域切换</label>
+        <p class="hint">{{The preview expires in 10 minutes. A backup is created before changes. Download it under Troubleshoot.|预览 10 分钟内有效。修改前自动备份，可在「手动排查」下载。}}</p>
+        <label for="mxDomain">{{Type|输入}} <b data-domain></b> {{to switch the entire domain|确认整域切换}}</label>
         <input id="mxDomain" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253"
-          placeholder="输入完整域名" aria-describedby="mxRisk mxHint">
+          placeholder="{{Enter the full domain name|输入完整域名}}" aria-describedby="mxRisk mxHint">
         <p id="mxHint" class="hint" role="status"></p>
       </div>
     </section>
     <section id="sending" hidden>
-      <h3>Resend 域名发信</h3>
-      <p class="hint">为 <b data-domain></b> 添加或验证发信域名。验证通过后可生成该域专用发信密钥，应用将加密保存，供同域邮箱共用。</p>
+      <h3>{{Send with Resend|Resend 域名发信}}</h3>
+      <p class="hint">{{Add or verify|为}} <b data-domain></b> {{as a sending domain. Once verified, you can generate a domain-specific sending key. This app encrypts the key and shares it across mailboxes on this domain.|添加或验证发信域名。验证通过后可生成该域专用发信密钥，应用将加密保存，供同域邮箱共用。}}</p>
       <label class="check" id="writeOption">
         <input type="checkbox" id="writeDns" autocomplete="off">
-        仅补齐缺失的发信 DNS，保留冲突记录。记录齐全时无需勾选。
+        {{Add missing sending DNS records and keep conflicting records. Leave this unchecked if all records are in place.|仅补齐缺失的发信 DNS，保留冲突记录。记录齐全时无需勾选。}}
       </label>
       <label class="check" id="replaceDnsOption" hidden>
         <input type="checkbox" id="replaceDns" autocomplete="off" aria-controls="sendingPreview">
-        <span><b>覆盖旧的 Resend 发信记录</b>，补齐缺失项。勾选后先预览，不改收信 MX。</span>
+        <span><b>{{Replace old Resend sending records|覆盖旧的 Resend 发信记录}}</b>{{ and add any missing ones. Select to preview. Inbound MX records stay unchanged.|，补齐缺失项。勾选后先预览，不改收信 MX。}}</span>
       </label>
       <p class="hint" id="sendingStatus" role="status"></p>
       <p class="error" id="sendingError" role="alert"></p>
       <div id="sendingPreview" hidden>
-        <p id="sendingRisk">更换 DKIM 或退信 MX 可能影响使用旧配置的应用。请先确认这些应用已停止发信或完成迁移。</p>
-        <details id="sendingDetails"><summary>查看 DNS 记录</summary><div id="sendingRows"></div></details>
+        <p id="sendingRisk">{{Changing DKIM or bounce MX records may affect apps using the old settings. Confirm they have stopped sending or finished migrating.|更换 DKIM 或退信 MX 可能影响使用旧配置的应用。请先确认这些应用已停止发信或完成迁移。}}</p>
+        <details id="sendingDetails"><summary>{{View DNS records|查看 DNS 记录}}</summary><div id="sendingRows"></div></details>
         <div id="sendingConfirm">
-          <label for="sendingDomain">输入 <b data-domain></b> 确认覆盖，预览 10 分钟内有效</label>
+          <label for="sendingDomain">{{Type|输入}} <b data-domain></b> {{to confirm replacement. The preview expires in 10 minutes.|确认覆盖，预览 10 分钟内有效}}</label>
           <input id="sendingDomain" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"
-            maxlength="253" placeholder="输入完整域名" aria-describedby="sendingRisk sendingHint">
+            maxlength="253" placeholder="{{Enter the full domain name|输入完整域名}}" aria-describedby="sendingRisk sendingHint">
         </div>
         <p id="sendingHint" class="hint" role="status"></p>
       </div>
     </section>
     <section id="forwarding" hidden>
       <div class="domain-heading">
-        <h3>自动转发</h3>
-        <button id="refreshTargets" data-icon="refresh">刷新目标</button>
+        <h3>{{Automatic forwarding|自动转发}}</h3>
+        <button id="refreshTargets" data-icon="refresh">{{Refresh targets|刷新目标}}</button>
       </div>
       <p id="forwardLoading" class="hint" role="status"></p>
       <div id="forwardForm" hidden>
         <label class="forward-switch">
-          <span>转发新邮件</span>
+          <span>{{Forward new messages|转发新邮件}}</span>
           <input type="checkbox" role="switch" id="forwardEnabled" aria-describedby="forwardImpact">
         </label>
         <p id="forwardImpact" class="hint"></p>
         <div id="forwardDestination">
-          <label for="forwardTarget">转发到</label>
+          <label for="forwardTarget">{{Forward to|转发到}}</label>
           <select id="forwardTarget" aria-describedby="forwardCheck"></select>
         </div>
         <p id="forwardCheck" class="hint" role="status"></p>
-        <button id="saveForward" class="primary" disabled>保存转发设置</button>
+        <button id="saveForward" class="primary" disabled>{{Save forwarding settings|保存转发设置}}</button>
         <p id="lastForward" class="hint"></p>
       </div>
       <details id="targetHelp">
-        <summary>如何添加新的转发目标？</summary>
+        <summary>{{How do I add a forwarding address?|如何添加新的转发目标？}}</summary>
         <ol>
-          <li>在 <a href="https://dash.cloudflare.com/?to=/:account/email-service/routing" target="_blank" rel="noreferrer">Cloudflare Email Routing</a> 打开「Destination Addresses」，添加目标邮箱。</li>
-          <li>到目标邮箱打开验证邮件，点击「Verify email address」。</li>
-          <li>回到这里点「刷新目标」，选择已验证的邮箱并保存。本站管理的邮箱不能作为转发目标。</li>
+          <li>{{In|在}} <a href="https://dash.cloudflare.com/?to=/:account/email-service/routing" target="_blank" rel="noreferrer">Cloudflare Email Routing</a> {{open Destination Addresses and add the new address.|打开「Destination Addresses」，添加目标邮箱。}}</li>
+          <li>{{Open the verification message in that mailbox and click “Verify email address”.|到目标邮箱打开验证邮件，点击「Verify email address」。}}</li>
+          <li>{{Return here, click Refresh targets, select the verified address and save. You can’t forward to a mailbox managed by this app.|回到这里点「刷新目标」，选择已验证的邮箱并保存。本站管理的邮箱不能作为转发目标。}}</li>
         </ol>
       </details>
     </section>
     <div id="automatic">
       <div id="resendCredentials">
-        <label for="resendToken">Resend 管理密钥 · Full access</label>
-        <input type="password" id="resendToken" autocomplete="off" spellcheck="false" placeholder="粘贴临时管理密钥">
-        <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">创建临时管理密钥</a>
+        <label for="resendToken">{{Resend API key · Full access|Resend 管理密钥 · Full access}}</label>
+        <input type="password" id="resendToken" autocomplete="off" spellcheck="false" placeholder="{{Paste a temporary admin key|粘贴临时管理密钥}}">
+        <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">{{Create a temporary admin key|创建临时管理密钥}}</a>
       </div>
-      <p class="hint" id="resendManaged" hidden>已配置 Resend 管理授权。系统将先确认域名属于当前 Cloudflare 账户。</p>
+      <p class="hint" id="resendManaged" hidden>{{Resend admin access is set up. The app will first check that the domain belongs to the current Cloudflare account.|已配置 Resend 管理授权。系统将先确认域名属于当前 Cloudflare 账户。}}</p>
       <div id="cfCredentials">
-        <label for="cfToken">Cloudflare API 令牌</label>
-        <input type="password" id="cfToken" autocomplete="off" spellcheck="false" placeholder="粘贴仅限目标域名的令牌">
+        <label for="cfToken">{{Cloudflare API token|Cloudflare API 令牌}}</label>
+        <input type="password" id="cfToken" autocomplete="off" spellcheck="false" placeholder="{{Paste a token scoped to this domain|粘贴仅限目标域名的令牌}}">
         <details>
-          <summary>如何创建最小权限令牌？</summary>
-          <p>在 <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Cloudflare API Tokens</a> 创建自定义令牌，区域范围仅选 <b data-domain></b>。</p>
+          <summary>{{How do I create a token with minimal permissions?|如何创建最小权限令牌？}}</summary>
+          <p>{{In|在}} <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Cloudflare API Tokens</a> {{create a custom token and restrict it to|创建自定义令牌，区域范围仅选}} <b data-domain></b>{{.|。}}</p>
           <ul>
-            <li>指定 Zone Read。管理收信规则还需 Zone Settings Read 和 Email Routing Rules Edit，仅检查可用 Rules Read。</li>
-            <li>启用收信时另需 Zone Settings Edit 和 DNS Read。</li>
-            <li>写入发信 DNS 时另需 DNS Edit。</li>
+            <li>{{Grant Zone Read. To manage routing rules, add Zone Settings Read and Email Routing Rules Edit. For checks only, Email Routing Rules Read is enough in place of Edit.|指定 Zone Read。管理收信规则还需 Zone Settings Read 和 Email Routing Rules Edit，仅检查可用 Rules Read。}}</li>
+            <li>{{To enable incoming mail, also grant Zone Settings Edit and DNS Read.|启用收信时另需 Zone Settings Edit 和 DNS Read。}}</li>
+            <li>{{To add sending DNS records, also grant DNS Edit.|写入发信 DNS 时另需 DNS Edit。}}</li>
           </ul>
-          <p>长期使用时，在 g60-mail → Settings → Variables and Secrets 将令牌存为 Secret，名称为 <code>MAIL_CF_ADMIN</code>。可将区域限制在同一账户的指定域名，授权范围外的域名无法自动配置。</p>
+          <p>{{For ongoing use, go to g60-mail → Settings → Variables and Secrets. Save the token as a Secret named|长期使用时，在 g60-mail → Settings → Variables and Secrets 将令牌存为 Secret，名称为}} <code>MAIL_CF_ADMIN</code>{{. You can limit access to specific domains in the same account. Automatic setup only works within that scope.|。可将区域限制在同一账户的指定域名，授权范围外的域名无法自动配置。}}</p>
         </details>
       </div>
-      <p class="hint" id="cfManaged" hidden>本次操作使用服务端的 Cloudflare 管理授权。</p>
-      <p class="hint" id="temporary">在此填写的令牌仅随操作提交，关闭配置即清空。用完请撤销临时令牌。「手动排查」无需管理令牌。</p>
+      <p class="hint" id="cfManaged" hidden>{{This action uses the Cloudflare admin credentials stored on the server.|本次操作使用服务端的 Cloudflare 管理授权。}}</p>
+      <p class="hint" id="temporary">{{Credentials entered here are sent only when you run an action and are cleared when you close setup. Revoke temporary credentials after use. Troubleshoot requires no admin token.|在此填写的令牌仅随操作提交，关闭配置即清空。用完请撤销临时令牌。「手动排查」无需管理令牌。}}</p>
       <button class="primary" id="applySetup"></button>
     </div>
     <section id="manual" hidden>
-      <h3>收信检查</h3>
+      <h3>{{Check incoming mail|收信检查}}</h3>
       <ol>
-        <li>登录 <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Cloudflare</a>，确认 <b data-domain></b> 已激活，且与 g60-mail Worker 在同一账号。若已有其他收信 MX，先确认迁移方案。</li>
-        <li>在 Email Routing 检查收信 MX 和 SPF。查看路由规则对 <b id="manualAddress"></b> 是否生效，目标应为「Send to a Worker」下的 <b>g60-mail</b>。精确规则优先于兜底规则。若有转发，请先确认目标及备份方式。</li>
-        <li>从外部邮箱发送测试邮件，检查这里的收件箱、转发目标，以及 Email Routing 的活动记录。</li>
+        <li>{{Sign in to|登录}} <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Cloudflare</a>{{ and check that|，确认}} <b data-domain></b> {{is active in the same account as the g60-mail Worker. If other inbound MX records exist, confirm your migration plan first.|已激活，且与 g60-mail Worker 在同一账号。若已有其他收信 MX，先确认迁移方案。}}</li>
+        <li>{{In Email Routing, check the inbound MX and SPF records. Make sure the rule for|在 Email Routing 检查收信 MX 和 SPF。查看路由规则对}} <b id="manualAddress"></b> {{uses “Send to a Worker” and points to|是否生效，目标应为「Send to a Worker」下的}} <b>g60-mail</b>{{. Exact matches take priority over catch-all rules. Check any forwarding destinations and backup options first.|。精确规则优先于兜底规则。若有转发，请先确认目标及备份方式。}}</li>
+        <li>{{Send a test message from an external mailbox. Check this inbox, the forwarding address and the Email Routing activity log.|从外部邮箱发送测试邮件，检查这里的收件箱、转发目标，以及 Email Routing 的活动记录。}}</li>
       </ol>
-      <h3>恢复原收信服务</h3>
-      <p class="hint">请先确认旧服务可收信，并对照备份核查当前 DNS。若已启用 Email Routing，先解锁（Unlock），单独新建旧 MX，再停用路由。切勿把 Cloudflare 托管的 MX 直接改为旧目标。合并还原 SPF 时，保留后来增加的发信授权。</p>
-      <button id="mxBackup" class="configure">下载最近的 MX / SPF 备份</button>
+      <h3>{{Restore the previous mail service|恢复原收信服务}}</h3>
+      <p class="hint">{{Confirm the previous service can receive mail and compare DNS with your backup. If Email Routing is active, click Unlock, add the old MX records separately, then disable routing. Never edit Cloudflare-managed MX records to point to the old service. When merging SPF, keep any senders authorized since the backup.|请先确认旧服务可收信，并对照备份核查当前 DNS。若已启用 Email Routing，先解锁（Unlock），单独新建旧 MX，再停用路由。切勿把 Cloudflare 托管的 MX 直接改为旧目标。合并还原 SPF 时，保留后来增加的发信授权。}}</p>
+      <button id="mxBackup" class="configure">{{Download latest MX / SPF backup|下载最近的 MX / SPF 备份}}</button>
       <p id="mxBackupStatus" class="hint" role="status"></p>
-      <h3>发信检查</h3>
+      <h3>{{Check outgoing mail|发信检查}}</h3>
       <ol>
-        <li>在 <a href="https://resend.com/domains" target="_blank" rel="noreferrer">Resend 域名</a> 添加或选择 <b data-domain></b>。若提示域名额度不足，先核对套餐和现有域名。</li>
-        <li>在 Cloudflare DNS 按 Resend 提示检查 DKIM、SPF、退信 MX 及适用的 rsend 别名。保留主域收信 MX。别名使用「仅 DNS」。重新添加域名后，如 DKIM 公钥或退信区域不同，可到「发信」预览覆盖旧记录。</li>
-        <li>回到 Resend 验证域名，待状态为 Verified 后，在 <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">API Keys</a> 创建仅限该域的 Sending access 密钥。填写下方密钥后，试发到外部邮箱并检查 Resend 投递记录。</li>
+        <li>{{In|在}} <a href="https://resend.com/domains" target="_blank" rel="noreferrer">{{Resend Domains|Resend 域名}}</a> {{add or select|添加或选择}} <b data-domain></b>{{. If you’ve reached the domain limit, check your plan and existing domains.|。若提示域名额度不足，先核对套餐和现有域名。}}</li>
+        <li>{{In Cloudflare DNS, compare DKIM, SPF, bounce MX and any rsend alias with Resend’s records. Keep inbound MX records on the root domain. Set the alias to DNS only. If the DKIM key or bounce region changed after you re-added the domain, open Send to preview replacements.|在 Cloudflare DNS 按 Resend 提示检查 DKIM、SPF、退信 MX 及适用的 rsend 别名。保留主域收信 MX。别名使用「仅 DNS」。重新添加域名后，如 DKIM 公钥或退信区域不同，可到「发信」预览覆盖旧记录。}}</li>
+        <li>{{Verify the domain in Resend. Once it shows Verified, open|回到 Resend 验证域名，待状态为 Verified 后，在}} <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">API Keys</a> {{and create a Sending access key restricted to this domain. Enter it below, send a test message to an external mailbox and check Resend’s delivery logs.|创建仅限该域的 Sending access 密钥。填写下方密钥后，试发到外部邮箱并检查 Resend 投递记录。}}</li>
       </ol>
       <div id="sendingBackup"></div>
-      <p class="hint" id="secretNotice" hidden>当前使用 Worker Secret。如需更换，请在 Cloudflare 的 g60-mail 设置中更新域名专用密钥 <code id="secretName"></code> 并部署。</p>
+      <p class="hint" id="secretNotice" hidden>{{This domain uses a Worker Secret. To replace it, open the g60-mail settings in Cloudflare, update|当前使用 Worker Secret。如需更换，请在 Cloudflare 的 g60-mail 设置中更新域名专用密钥}} <code id="secretName"></code> {{and deploy.|并部署。}}</p>
       <div id="keyEntry">
         <details id="secretAlternative">
-          <summary>直接在 Cloudflare 配置发信密钥</summary>
-          <p>打开 g60-mail Worker 设置，在 Variables and Secrets 中新增 Secret，名称填 <code id="newSecretName"></code>，值填此域的 Sending access 密钥。部署后刷新页面，无需再填写下方密钥。</p>
+          <summary>{{Set up a sending key in Cloudflare|直接在 Cloudflare 配置发信密钥}}</summary>
+          <p>{{Open the g60-mail Worker settings. Under Variables and Secrets, add a Secret named|打开 g60-mail Worker 设置，在 Variables and Secrets 中新增 Secret，名称填}} <code id="newSecretName"></code>{{ using this domain’s Sending access key as the value. Deploy and refresh this page. You can then leave the key field below blank.|，值填此域的 Sending access 密钥。部署后刷新页面，无需再填写下方密钥。}}</p>
         </details>
-        <label for="sendKey">域名专用发信密钥 · Sending access</label>
-        <input type="password" id="sendKey" autocomplete="off" spellcheck="false" placeholder="仅填写此域名的发信密钥">
-        <p class="hint">应用会加密保存此密钥，同域邮箱共用。请勿填写 Full access 管理密钥。</p>
+        <label for="sendKey">{{Domain key · Sending access|域名专用发信密钥 · Sending access}}</label>
+        <input type="password" id="sendKey" autocomplete="off" spellcheck="false" placeholder="{{Enter the sending key for this domain only|仅填写此域名的发信密钥}}">
+        <p class="hint">{{The app encrypts this key and shares it across mailboxes on this domain. Do not enter a Full access key.|应用会加密保存此密钥，同域邮箱共用。请勿填写 Full access 管理密钥。}}</p>
         <label class="check" id="replaceOption" hidden>
-          <input type="checkbox" id="replaceKey">替换页面保存的发信密钥，影响整个域名
+          <input type="checkbox" id="replaceKey">{{Replace the saved sending key for the entire domain|替换页面保存的发信密钥，影响整个域名}}
         </label>
-        <button class="primary" id="saveKey">保存发信密钥</button>
+        <button class="primary" id="saveKey">{{Save sending key|保存发信密钥}}</button>
       </div>
     </section>
   </div>
 </dialog>
 <div id="toast" hidden role="status"></div>
-<noscript>请启用 JavaScript 后重新打开邮箱。</noscript>
+<noscript>{{Enable JavaScript and reopen your mailbox.|请启用 JavaScript 后重新打开邮箱。}}</noscript>
 </body>
 </html>

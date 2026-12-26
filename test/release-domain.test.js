@@ -59,7 +59,7 @@ async function fixture(t, bindings = {}) {
     const body = new Response(data instanceof FormData ? data : JSON.stringify(data));
     const res = await mf.dispatchFetch(base + '/api/' + path, data ? {
       method:'POST', body:await body.arrayBuffer(),
-      headers:{Origin:origin, 'X-Mail-Request':'1', 'Content-Type':body.headers.get('content-type')}
+      headers:{Origin:origin, 'X-Mail-Language':'zh-CN', 'X-Mail-Request':'1', 'Content-Type':body.headers.get('content-type')}
     } : {});
     const result = await res.json();
     assert.doesNotMatch(JSON.stringify(result), /re_fixture_|fixture_cloudflare/);

@@ -80,7 +80,7 @@ async function detail(env,id,part) {
     url:url+'/'+(data.rawFallback?'raw':i)
   }));
   const reply = data.replyTo?.[0]?.address || data.from?.address;
-  return json({...row,attachments:files.length,files,text:data.text || '',
+  return json({...row,attachments:files.length,files,text:data.text || '',rawFallback:!!data.rawFallback,
     reply_to:inbound?reply:row.recipient,html_url:inbound && data.html ? url+'/html' : null,
     raw_url:inbound ? url+'/raw' : null});
 }
@@ -93,7 +93,7 @@ export async function handle(request,env,user,ctx) {
     throw new MailError('拒绝非本站请求。',403);
   if (!path.startsWith('/api/')) {
     const name = path === '/' ? '/index.html' : path;
-    const types = {'/index.html':'text/html','/app.js':'text/javascript','/sending.js':'text/javascript','/style.css':'text/css','/mark.svg':'image/svg+xml'};
+    const types = {'/index.html':'text/html','/app.js':'text/javascript','/sending.js':'text/javascript','/language.js':'text/javascript','/style.css':'text/css','/mark.svg':'image/svg+xml'};
     if (!get || !Object.hasOwn(types,name)) throw new MailError('页面不存在。',404);
     return new Response(STATIC_FILES[name],{headers:{'Content-Type':types[name]+'; charset=utf-8'}});
   }

@@ -1,11 +1,12 @@
 // Local UI fixtures only. Restart to reset. No outbound requests or real mail.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { renderPage } from './template.js';
 
 const host = '127.0.0.1:8798';
 const files = new Map(Object.entries({
   '/index.html':'text/html', '/app.js':'text/javascript', '/sending.js':'text/javascript',
-  '/style.css':'text/css', '/mark.svg':'image/svg+xml'
+  '/style.css':'text/css', '/mark.svg':'image/svg+xml', '/language.js':'text/javascript'
 }));
 const domains = ['ready.test','keep.test','conflict.test','slow.test'];
 const mailboxes = domains.map(domain=>({
@@ -34,7 +35,7 @@ createServer(async (req,res)=>{
     const file = pathname==='/' ? '/index.html' : pathname;
     if (req.method==='GET' && files.has(file)) {
       const content = await readFile(new URL('../public'+file,import.meta.url));
-      return res.writeHead(200,{'Content-Type':files.get(file)+'; charset=utf-8'}).end(content);
+      return res.writeHead(200,{'Content-Type':files.get(file)+'; charset=utf-8'}).end(file==='/index.html' ? renderPage(content.toString()) : content);
     }
     if (pathname==='/api/config') return reply({user:'本地模拟',mailboxes,archived:[],auto:{cloudflare:true,resend:true,domains}});
     if (pathname==='/api/messages') {

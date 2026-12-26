@@ -1,11 +1,13 @@
 import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import { hostname } from './host.js';
+import { renderPage } from './template.js';
 
 const pages = {};
-for (const name of ['index.html','app.js','sending.js','style.css','mark.svg']) {
+for (const name of ['index.html','app.js','sending.js','language.js','style.css','mark.svg']) {
   pages['/' + name] = await readFile('public/' + name,'utf8');
 }
+pages['/index.html'] = renderPage(pages['/index.html']);
 const notices = await Promise.all([
   'node_modules/jose/LICENSE.md', 'node_modules/postal-mime/LICENSE.txt'
 ].map(file=>readFile(file,'utf8')));

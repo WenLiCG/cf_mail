@@ -2,7 +2,7 @@
 
 ## 固定约束
 
-- 项目为 Cloudflare Workers 中文多域名邮箱，所有获准管理员共用邮件与配置。网页由 Access 和 Worker 双重认证保护，本机模拟环境不具有生产认证能力。
+- 项目为 Cloudflare Workers 中英双语多域名邮箱，所有获准管理员共用邮件与配置。网页由 Access 和 Worker 双重认证保护，本机模拟环境不具有生产认证能力。
 - 公开仓库仅保留脱敏记录。部署环境的历史交接归档在本机 HANDOFF.local.md，主机名在 mail.local.json。生产版本号、真实地址、令牌、邮件数据及本机配置不进 Git。
 - 入口为 src/worker.js。public/ 的页面资源由 scripts/build.js 打包。先执行 npm ci 和 npm test，使用 npm run preview 做隔离验证。部署前按 README 核对域名、绑定、上一稳定版本和 Access，禁止将演示入口上传到生产。
 - 保留私有 R2 中的原件与 settings/forwarding-v1.json，不可回退到忽略转发开关或已释放发信密钥的版本。保留 D1 和 Secret，邮件内容及附件不放入仓库。
@@ -21,3 +21,10 @@
 - 本地 node --check public/app.js 和 npm test 通过，共 132 项。test/sending-ui.test.js 与 test/sent-actions.test.js 覆盖收件人、附件、状态、失败及重复请求。浏览器在桌面与 375px 视口模拟提交回复和转发，核实草稿保护、改选发件人及仅携带选中附件。未向外部发送实际测试邮件。
 - 公开仓库 main 的功能提交为 47d47fc，已比对 GitHub 远端。独立导出提交文件，未带本机配置，npm ci 和全部 132 项测试通过。示例构建替换访问域名后与生产构建一致。
 - Cloudflare 已部署，线上模块与测试构建一致，fetch 与 email 处理器、原有绑定、Access 和私有访问范围保持。已登录浏览器核对已发送测试信，启用邮箱的回复草稿与原收件人一致，转发草稿收件人留空且含原文。暂停邮箱隐藏操作。临时窗口及测试副本已清理。部署标识与恢复步骤保留在本机交接中。
+
+## 2026-12-26 默认英文和中文切换
+
+- 用户要求界面默认英文并能切换中文。首次打开使用英文，左上角的语言按钮即时切换，浏览器本地保存 mail.language。其他浏览器各自选择，禁用本地存储时仅在本页生效。外部身份验证页面由 Cloudflare 管理。
+- public/index.html 和 scripts/template.js 提供静态双语标签，public/language.js 原位更新文字和无障碍标签。public/app.js、public/sending.js 和 public/style.css 更新邮件、域名、转发、DNS、发信验证等动态文案及窄屏布局。切换保留当前邮件、草稿和附件，新建转发时使用当前语言生成引文头。
+- src/worker.js 和 src/messages.js 按 X-Mail-Language 处理应用提示。只有 zh-CN 选择中文，其余默认英文。保持原邮件、附件和配置备份不变。没有数据库迁移、域名调整和新增权限。
+- node --check public/app.js 和 npm test 通过，137 项全部成功。test/language.test.js 和 test/messages.test.js 检查了默认语言、管理接口、组合提示和转发原文。隔离浏览器实测中英切换、刷新记忆、保留草稿收件人、正文及两份附件，检查了桌面和 320、375、390 像素视口。在窄屏下允许检查 DNS 按钮换行，复测地址完整显示。未发送真实邮件。

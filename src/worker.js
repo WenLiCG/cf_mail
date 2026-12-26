@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { receive } from './incoming.js';
 import { handle } from './mailbox.js';
 import { MailError } from './common.js';
+import { englishMessage } from './messages.js';
 
 let jwks;
 async function authenticate(request,env) {
@@ -19,13 +20,28 @@ async function authenticate(request,env) {
 
 export async function respond(request,env,user,ctx) {
   let res;
+  const zh = request.headers.get('X-Mail-Language') === 'zh-CN';
   try {
     if (!user) throw new MailError('需要通过 Cloudflare Access 登录。',403);
     res = await handle(request,env,user,ctx);
+    // Only management responses contain generated notices. Keep message bodies,
+    // attachment downloads and configuration backup data untouched.
+    const path = new URL(request.url).pathname;
+    if (!zh && request.method === 'POST' && !path.endsWith('-backup') &&
+        /^\/api\/(setup\/|mailboxes\b|forwarding$)/.test(path) &&
+        res.headers.get('Content-Type')?.includes('application/json')) {
+      const data = await res.json();
+      for (const key of ['message','warning','dnsSummary']) {
+        if (typeof data[key] === 'string') data[key] = englishMessage(data[key]);
+      }
+      for (const row of data.rows || []) if (row.reason) row.reason = englishMessage(row.reason);
+      res = Response.json(data, {status:res.status,headers:res.headers});
+    }
   } catch (error) {
     const known = error instanceof MailError;
     if (!known) console.error('Mail request failed',error.name);
-    res = Response.json({error:known ? error.message : '处理失败，请稍后重试。'},{status:known?error.status:500});
+    const message = known ? error.message : '处理失败，请稍后重试。';
+    res = Response.json({error:zh ? message : englishMessage(message)},{status:known?error.status:500});
   }
   res.headers.set('Cache-Control','private, no-store');
   res.headers.set('Referrer-Policy','no-referrer');

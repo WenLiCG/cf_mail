@@ -48,7 +48,7 @@ async function fixture(t) {
     const data = new Response(input instanceof FormData ? input : JSON.stringify(input));
     const response = await mf.dispatchFetch(origin + '/api/' + path, {
       method: 'POST', body: await data.arrayBuffer(),
-      headers: { Origin: source, 'X-Mail-Request': '1', 'Content-Type': data.headers.get('content-type') }
+      headers: { Origin: source, 'X-Mail-Language': 'zh-CN', 'X-Mail-Request': '1', 'Content-Type': data.headers.get('content-type') }
     });
     const result = await response.json();
     assert.equal(response.status, expected, path + ' ' + (result.error || response.status));

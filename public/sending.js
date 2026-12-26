@@ -6,16 +6,21 @@ export function resetSender(select) {
 }
 
 // Sent mail stores the addresses accepted by the send API, without display names.
-export function messageDraft(mail, forward = false) {
+export function messageDraft(mail, forward = false, locale = 'en-US') {
   const sent = mail.folder === 'sent'
+  const zh = locale === 'zh-CN'
   const subject = mail.subject || ''
   if (forward) {
-    const date = new Date(mail.created_at).toLocaleString('zh-CN', { hour12: false })
+    const date = new Date(mail.created_at).toLocaleString(locale, { hourCycle: 'h23' })
+    const headers = zh
+      ? ['---------- 转发的邮件 ----------', '发件人　' + mail.sender, '发送时间　' + date,
+        '收件人　' + mail.recipient, '主题　' + subject]
+      : ['---------- Forwarded message ----------', 'From: ' + mail.sender, 'Date: ' + date,
+        'To: ' + mail.recipient, 'Subject: ' + subject]
     return {
-      title: '转发邮件', forwardId: mail.id, to: '',
+      title: zh ? '转发邮件' : 'Forward message', forwardId: mail.id, to: '',
       subject: (/^(?:fwd?|转发)\s*[:：]/i.test(subject) ? subject : 'Fwd: ' + subject).slice(0, 300),
-      text: ['', '', '---------- 转发的邮件 ----------', '发件人　' + mail.sender,
-        '发送时间　' + date, '收件人　' + mail.recipient, '主题　' + subject, '', mail.text].join('\n'),
+      text: ['', '', ...headers, '', mail.text].join('\n'),
       files: mail.files.map(({name, size}, originalIndex) => ({name, size, originalIndex})),
     }
   }
@@ -24,7 +29,7 @@ export function messageDraft(mail, forward = false) {
       .filter(s => s && s !== mail.mailbox.toLowerCase()))].join(', ')
     : mail.reply_to || mail.sender.match(/<([^<>]+)>$/)?.[1] || mail.sender
   return {
-    title: sent ? '回复全部' : '回复邮件', replyId: mail.id, to,
+    title: zh ? (sent ? '回复全部' : '回复邮件') : (sent ? 'Reply all' : 'Reply'), replyId: mail.id, to,
     subject: (/^(?:re|回复)\s*[:：]/i.test(subject) ? subject : 'Re: ' + subject).slice(0, 300),
     text: '', files: [],
   }
@@ -32,7 +37,7 @@ export function messageDraft(mail, forward = false) {
 
 // Only continue the exact Resend domain returned by an explicit setup action.
 // Never replay the initial request, which may include DNS changes or credentials.
-export async function waitForSending(initial, address, signal, request, onWait) {
+export async function waitForSending(initial, address, signal, request, onWait, locale = 'en-US') {
   const id = initial.resumeId
   if (initial.verified !== false || !id) return initial
   const until = Date.now() + 300000
@@ -54,7 +59,10 @@ export async function waitForSending(initial, address, signal, request, onWait) 
     result = await request('setup/sending', { address, resumeId: id, writeDns: false })
     if (result.verified !== false || result.resumeId !== id) return result
   }
-  return { verified: false, paused: true, message: signal.aborted ? '已停止自动检查。' : '本轮自动检查已结束。' }
+  const message = locale === 'zh-CN'
+    ? (signal.aborted ? '已停止自动检查。' : '本轮自动检查已结束。')
+    : (signal.aborted ? 'Automatic checks stopped.' : 'Automatic checks finished.')
+  return { verified: false, paused: true, message }
 }
 
 export function previewMode(rows) {
