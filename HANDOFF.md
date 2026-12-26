@@ -28,3 +28,4 @@
 - public/index.html 和 scripts/template.js 提供静态双语标签，public/language.js 原位更新文字和无障碍标签。public/app.js、public/sending.js 和 public/style.css 更新邮件、域名、转发、DNS、发信验证等动态文案及窄屏布局。切换保留当前邮件、草稿和附件，新建转发时使用当前语言生成引文头。
 - src/worker.js 和 src/messages.js 按 X-Mail-Language 处理应用提示。只有 zh-CN 选择中文，其余默认英文。保持原邮件、附件和配置备份不变。没有数据库迁移、域名调整和新增权限。
 - node --check public/app.js 和 npm test 通过，137 项全部成功。test/language.test.js 和 test/messages.test.js 检查了默认语言、管理接口、组合提示和转发原文。隔离浏览器实测中英切换、刷新记忆、保留草稿收件人、正文及两份附件，检查了桌面和 320、375、390 像素视口。在窄屏下允许检查 DNS 按钮换行，复测地址完整显示。未发送真实邮件。
+- GitHub main 功能提交 b2d88b0 已核对。Cloudflare 全量上线后回读模块与测试构建一致，保留收信和网页处理器、原有绑定和 Access。已登录 Edge 验收英文首页、切中文并刷新、切回英文、域名管理和邮箱操作标签。匿名访问页面、脚本及配置与发信接口均重定向到 Access。临时窗口和预览服务已清理。若需回滚，使用本机交接中上一个已验收的 Worker 版本，不动邮箱数据。
