@@ -1,6 +1,14 @@
 // Only pass system notices here. Never translate arbitrary message bodies,
 // subjects, DNS values, filenames or other user-provided data.
 const messages = new Map([
+  ['原邮件所属邮箱已暂停，请恢复后再发送。',
+    'Resume the original mailbox before sending this draft.'],
+  ['Cloudflare 已拒绝发送，请核对地址、邮件内容和发信额度。',
+    'Cloudflare rejected this message. Check the addresses, message content and sending limits.'],
+  ['仅可确认未移入回收站且发送状态待核对的邮件。',
+    'Only unconfirmed messages in Sent can be marked as submitted. Refresh the message and check its status.'],
+  ['此地址是正在使用的转发目标，请先关闭或更换转发目标。',
+    'This address is an active forwarding destination. Turn off forwarding or choose a different destination first.'],
   // Cloudflare and routing
   ['Cloudflare 返回的信息不完整，请到控制台核对实际配置后再检查。',
     'Cloudflare returned incomplete data. Check the settings in the dashboard and try again.'],

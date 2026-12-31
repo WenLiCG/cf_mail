@@ -51,9 +51,12 @@ test('Access gates the production entry point with a signed identity and owner a
     ['wrong signing key', owners[0], { key: other.privateKey }],
     ['unexpected origin', owners[0], { url: 'https://other.example.invalid/' }],
     ['missing allowlist', owners[0], { env: { ...env, OWNERS: undefined } }],
+    ['string instead of allowlist', owners[0], { env: { ...env, OWNERS: JSON.stringify(owners[0]) } }],
+    ['malformed allowlist', owners[0], { env: { ...env, OWNERS: JSON.stringify([owners[0], null]) } }],
   ]) {
     assert.equal((await request(email, options)).status, 403, reason);
   }
   assert.ok(requests.length > 0);
+  assert.equal((await request(owners[0], {env:{...env, OWNERS:JSON.stringify([owners[0].toUpperCase()])}})).status,200);
   assert.deepEqual([...new Set(requests)], [issuer + '/cdn-cgi/access/certs']);
 });

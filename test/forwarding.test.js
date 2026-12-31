@@ -145,4 +145,6 @@ test('last forwarding result belongs to this mailbox and ignores newer mail with
   const last = (await post({ address })).last;
   assert.equal(last.status, 'failed');
   assert.equal(last.at, at + 1);
+  await db.prepare("UPDATE messages SET forward_status='unknown' WHERE mailbox=? AND created_at=?").bind(address, at+2).run();
+  assert.equal((await post({address})).last.status,'unknown');
 });

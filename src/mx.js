@@ -70,13 +70,15 @@ async function requirements(zone,domain) {
   const sts=await zone.list(records,{name:'_mta-sts.'+domain});
   if (sts.some(r=>['CNAME','TXT'].includes(r.type)))
     throw conflict('检测到 MTA-STS。请先核对策略是否允许新 MX 并等待旧策略过期，再手动迁移。');
-  for (const dkim of rows.filter(r=>r.type==='TXT' && host(r.name)!==domain)) {
-    if (!host(dkim.name).endsWith('._domainkey.'+domain)) throw invalid();
-    const other=await zone.list(records,{name:host(dkim.name)});
-    if (other.some(r=>r.type!=='TXT' || txt(r.content)!==txt(dkim.content)))
+  const dkim=rows.filter(r=>r.type==='TXT' && host(r.name)!==domain)
+    .map(r=>({name:host(r.name),content:txt(r.content)})).sort((a,b)=>a.name.localeCompare(b.name));
+  for (const {name,content} of dkim) {
+    if (!name.endsWith('._domainkey.'+domain) || !content) throw invalid();
+    const other=await zone.list(records,{name});
+    if (other.some(r=>r.type!=='TXT' || txt(r.content)!==content))
       throw conflict('Cloudflare 收信 DKIM 的主机名已有冲突记录，请先手动核对。');
   }
-  return mx;
+  return {mx,dkim};
 }
 
 async function fingerprint(data,when) {
@@ -108,6 +110,7 @@ export async function lastBackup(storage,domain) {
 
 const spfPatch = (domain,id,content) => ({id,name:domain,type:'TXT',content:'"'+content+'"'});
 const same = (a,b) => JSON.stringify(a)===JSON.stringify(b);
+const mxTargets = rows => rows.map(r=>r.priority+' '+r.content).sort();
 
 // Never disable a live routing service or remove provider-managed records on
 // failure. Undo our batch only if the zone is still inactive and MX is empty.
@@ -133,7 +136,8 @@ export async function migrateMx(zone,address,options,enable) {
   if (!preview && (confirmation?.domain!==domain || !Number.isSafeInteger(issuedAt) ||
       issuedAt>Date.now() || Date.now()-issuedAt>shortTTL))
     throw conflict('请重新预览并完整输入当前域名，确认覆盖该域名的收信 MX。');
-  const newMx=await requirements(zone,domain);
+  const targets=await requirements(zone,domain);
+  const newMx=targets.mx;
   const before=await current(zone,domain,true);
   if (!before.mx.length || before.mx.every(r=>cfHost.test(r.content)))
     throw conflict('没有需要覆盖的外部 MX。请取消勾选后使用常规配置。');
@@ -142,12 +146,16 @@ export async function migrateMx(zone,address,options,enable) {
   const oldSpf=before.spf?.content ?? null;
   const newSpf=mergeSpf(oldSpf);
   const plan={domain,address,addresses,oldMx:before.mx.map(mxValue),newMx,oldSpf,newSpf};
-  const digest=await fingerprint([plan,before],issuedAt);
+  const digest=await fingerprint([plan,before,targets.dkim],issuedAt);
   if (preview) return {...plan,fingerprint:digest};
   if (confirmation.fingerprint!==digest) throw conflict('记录或邮箱列表已变更，请重新预览并确认。');
   await backup(storage,plan,before);
   // A DNS dashboard edit is not covered by the per-domain application lock.
-  if (!same(await current(zone,domain,true),before)) throw conflict('DNS 在备份后发生变化，未执行覆盖。请重新预览。');
+  await options.recheckRules?.();
+  const state=await zone.request(routing);
+  if (state?.enabled!==false || state.status!=='unconfigured' ||
+      !same(await requirements(zone,domain),targets) || !same(await current(zone,domain,true),before))
+    throw conflict('DNS 在备份后发生变化，未执行覆盖。请重新预览。');
   const batch={deletes:before.mx.map(({id})=>({id}))};
   if (before.spf && oldSpf!==newSpf) batch.patches=[spfPatch(domain,before.spf.id,newSpf)];
   try {
@@ -155,7 +163,7 @@ export async function migrateMx(zone,address,options,enable) {
     await zone.request(records+'/batch','POST',batch);
     const result=await enable();
     const actual=await current(zone,domain);
-    if (!same(actual.mx.map(r=>r.content).sort(),newMx.map(r=>r.content).sort()) ||
+    if (!same(mxTargets(actual.mx),mxTargets(newMx)) ||
         actual.spf?.content!==newSpf) throw conflict('切换后的 MX 或 SPF 与预览不一致。');
     return {...result,message:'已切换全域收信 MX 并保存备份。'+result.message+'请逐一检查该域其他邮箱，并保留旧服务至 DNS 缓存过期。'};
   } catch (err) {

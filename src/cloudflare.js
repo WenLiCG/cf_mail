@@ -154,6 +154,31 @@ async function applyRouting(zone, settings, email, mode, enableRouting, replaceD
     if (check || enableRouting !== true) return blocked('请先启用 Cloudflare Email Routing，或明确允许自动启用。');
   }
 
+  const inspect = () => inspectRules(zone,email,mode,replaceDrop,blocked);
+  const plan = await inspect();
+  if (plan.routing === 'unknown') return plan;
+  const {routing,write,matched} = plan;
+  if (!ready(settings)) {
+    // Activation may initialize routing rules. Check the new state before writing.
+    const enable = async () => applyRouting(zone,await activate(zone),email,mode,false,replaceDrop);
+    if (mx) return migrateMx(zone,email,{...mx,recheckRules:inspect},enable);
+    await checkExisting(zone, email.split('@')[1]);
+    return enable();
+  }
+  if (write) {
+    const catchAll = routing === 'catch_all';
+    const saved = await zone.request(catchAll ? catchPath : rulesPath, catchAll ? 'PUT' : 'POST', {
+      name:'G60 Mail', enabled:true, actions:[{type:'worker', value:[worker]}],
+      matchers: catchAll ? [{type:'all'}] : [{type:'literal', field:'to', value:email}]
+    });
+    if (!targetsWorker(saved) || !(catchAll ? all(saved) : matches(saved, email))) throw invalid();
+  }
+  const message = routing === 'exact' ? '精确地址规则已指向 g60-mail。' : '兜底规则已指向 g60-mail，已有精确规则优先。';
+  return {routing, matched,
+    message:message + (settings.status === 'unlocked' ? '收信 DNS 已解锁，请另核对 MX 是否仍指向 Cloudflare。' : '')};
+}
+
+async function inspectRules(zone,email,mode,replaceDrop,blocked) {
   const rules = await zone.list(rulesPath);
   const exact = rules.filter(rule => matches(rule, email));
   if (exact.length && (exact.length !== 1 || !targetsWorker(exact[0]))) {
@@ -177,29 +202,12 @@ async function applyRouting(zone, settings, email, mode, enableRouting, replaceD
     if (!all(fallback) || (!isDrop && fallback.enabled !== false)) {
       return blocked('当前兜底规则有其他收件目标。请先核对原收件安排，再手动设置精确规则。');
     }
-    if (check) return blocked('尚无通往 g60-mail 的收信规则，请添加精确地址规则或设置兜底。');
+    if (mode === 'check') return blocked('尚无通往 g60-mail 的收信规则，请添加精确地址规则或设置兜底。');
     if (email.length > 90) throw new MailError('地址超过 Cloudflare 精确规则的长度限制，请手动检查。');
     routing = 'exact';
     write = true;
   }
-  if (!ready(settings)) {
-    // Activation may initialize routing rules. Check the new state before writing.
-    const enable = async () => applyRouting(zone,await activate(zone),email,mode,false,replaceDrop);
-    if (mx) return migrateMx(zone,email,mx,enable);
-    await checkExisting(zone, email.split('@')[1]);
-    return enable();
-  }
-  if (write) {
-    const catchAll = routing === 'catch_all';
-    const saved = await zone.request(catchAll ? catchPath : rulesPath, catchAll ? 'PUT' : 'POST', {
-      name:'G60 Mail', enabled:true, actions:[{type:'worker', value:[worker]}],
-      matchers: catchAll ? [{type:'all'}] : [{type:'literal', field:'to', value:email}]
-    });
-    if (!targetsWorker(saved) || !(catchAll ? all(saved) : matches(saved, email))) throw invalid();
-  }
-  const message = routing === 'exact' ? '精确地址规则已指向 g60-mail。' : '兜底规则已指向 g60-mail，已有精确规则优先。';
-  return {routing, matched:exact.length ? 'exact' : routing,
-    message:message + (settings.status === 'unlocked' ? '收信 DNS 已解锁，请另核对 MX 是否仍指向 Cloudflare。' : '')};
+  return {routing,write,matched:exact.length ? 'exact' : routing};
 }
 
 // Only accept the provider's default signing key and return-path hosts.
@@ -244,19 +252,14 @@ function sendingPost(target) {
   return {...target, content:'"' + target.content.match(/.{1,255}/g).join('" "') + '"'};
 }
 
-export async function configureSendingDns({token, accountId, domain, records}) {
-  domain = parseDomain(domain);
-  const desired = sendingTargets(domain, records);
-  const zone = await openZone(token, accountId, domain);
+async function missingSendingPosts(zone, desired) {
   const posts = [];
   for (const name of new Set(desired.map(row => row.name))) {
     const existing = await zone.list('/dns_records', {name});
     if (existing.some(row => host(row.name) !== name)) throw invalid();
     for (const target of desired.filter(row => row.name === name)) {
       const same = existing.filter(row => row.type === target.type);
-      const mismatch = same.some(row => target.type === 'TXT' ? txt(row.content) !== target.content :
-        host(row.content) !== target.content || row.proxied === true ||
-        (target.type === 'MX' && row.priority !== target.priority));
+      const mismatch = same.length > 1 || same.some(row => row.proxied || displayValue(row) !== displayValue(target));
       if (mismatch || existing.some(row => row.type !== target.type &&
           (row.type === 'CNAME' || target.type === 'CNAME' || row.type === 'NS'))) {
         throw conflict(name + ' 已有冲突记录。原记录未被覆盖。请在「发信」预览旧记录，或对照 Resend 手动核对 DNS。');
@@ -264,9 +267,17 @@ export async function configureSendingDns({token, accountId, domain, records}) {
       if (!same.length) posts.push(sendingPost(target));
     }
   }
+  return posts;
+}
+
+export async function configureSendingDns({token, accountId, domain, records}) {
+  domain = parseDomain(domain);
+  const desired = sendingTargets(domain, records);
+  const zone = await openZone(token, accountId, domain);
+  const posts = await missingSendingPosts(zone, desired);
   if (!posts.length) return {message:'Resend 发信记录已匹配，无需修改。'};
   const saved = await zone.request('/dns_records/batch', 'POST', {posts});
-  if (saved?.posts?.length !== posts.length) throw invalid();
+  if (saved?.posts?.length !== posts.length || (await missingSendingPosts(zone, desired)).length) throw invalid();
   return {message:'已新增 ' + posts.length + ' 条 Resend 发信记录，请等待 DNS 生效后重新验证。'};
 }
 

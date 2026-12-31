@@ -53,6 +53,7 @@ button.primary:active:not(:disabled) { background: #103482 }
 button.primary:focus-visible { outline-color: white; outline-offset: -4px }
 .icon { width: 18px; height: 18px; flex-shrink: 0 }
 .truncate { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 header, footer, .profile, .domain-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 header { min-height: 70px; padding-inline: 22px 14px }
 footer { border-top: 1px solid var(--line); color: var(--quiet); font-size: .8125rem; padding: 13px 20px }

@@ -57,13 +57,17 @@ test('sent replies preserve the sender and recipients without copying files or u
 });
 
 test('forwarding uses selected original files in order followed by new files, with editable sender and no thread headers', async t => {
-  const { send, id, calls, mf } = await fixture(t);
+  const { send, id, calls, mf, db } = await fixture(t);
   const original = await send({ replyId: id }, 200, [['a.txt','A'], ['b.txt','BB'], ['c.txt','CCC']]);
   const forward = {
     id: crypto.randomUUID(), forwardId: original, forwardFiles: ['2','0'],
     from: other, to: 'new@example.net', subject: 'Fwd: Test', text: 'Forwarded body'
   };
   const extra = [['d.txt', 'DDDD']];
+  await db.prepare('INSERT INTO removed_mailboxes VALUES (?,1)').bind(sender).run();
+  await send(forward, 403, extra);
+  await send({from:other,forwardId:original}, 403);
+  await db.prepare('DELETE FROM removed_mailboxes WHERE address=?').bind(sender).run();
   await send(forward, 200, extra);
   assert.deepEqual(calls.at(-1).data, {
     from: other, to: ['new@example.net'], subject: 'Fwd: Test', text: 'Forwarded body',

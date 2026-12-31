@@ -41,12 +41,14 @@ function fixture(t, raw = rawMail) {
     },
     STORAGE: {
       async put(key, body, metadata) {
+        if (metadata?.onlyIf?.etagDoesNotMatch === '*' && store.has(key)) return null
         const object = { arrayBuffer: () => body.slice(0), metadata,
-          etag: crypto.randomUUID(), json: async () => JSON.parse(body) }
+          customMetadata: metadata?.customMetadata, etag: crypto.randomUUID(), json: async () => JSON.parse(body) }
         store.set(key, object)
         return object
       },
       async get(key) { return store.get(key) || null },
+      async head(key) { return store.get(key) || null },
     },
   }
   const message = {
@@ -58,8 +60,8 @@ function fixture(t, raw = rawMail) {
     setReject(reason) { rejected.push(reason) },
   }
   const rows = () => db.prepare('SELECT * FROM messages').all()
-  async function deliver() {
-    await receive(message, env, { waitUntil: task => tasks.push(task) })
+  async function deliver(input = message) {
+    await receive(input, env, { waitUntil: task => tasks.push(task) })
     await Promise.all(tasks)
   }
   async function setForward(target, enabled = true) {
@@ -67,6 +69,19 @@ function fixture(t, raw = rawMail) {
   }
   return { db, env, message, rows, forwarded, rejected, store, deliver, setForward }
 }
+
+const originals = store => [...store.keys()].filter(key => key.startsWith('inbox/'))
+
+test('losing initialized settings does not reactivate a disabled legacy forward', async t => {
+  const { store, setForward, deliver, forwarded, rows } = fixture(t)
+  await setForward(destination, false)
+  assert.ok(store.has('guards/forwarding-v1'))
+  store.delete('settings/forwarding-v1.json')
+  await deliver()
+  assert.deepEqual(forwarded, [])
+  assert.equal(originals(store).length, 1)
+  assert.equal(rows()[0].forward_status, 'failed')
+})
 
 test('SMTP envelope controls routing, MIME preview and attachment are available', async t => {
   const { env, rows, forwarded, rejected, store, deliver } = fixture(t)
@@ -100,7 +115,11 @@ test('removed mailbox preserves independent forwarding without storing mail', as
   await deliver()
   assert.deepEqual(forwarded, [destination])
   assert.deepEqual(rejected, [])
-  assert.equal(store.size, 0)
+  assert.equal(originals(store).length, 0)
+  for (const [key, object] of store) {
+    assert.match(key, /^forward-attempts\/[0-9a-f]{64}\/0(?:\/result)?$/)
+    assert.doesNotMatch(object.arrayBuffer(), /@|Subject|hello.txt/)
+  }
   assert.deepEqual(rows(), [])
 })
 
@@ -141,10 +160,84 @@ test('redelivery with different transit headers preserves read and trash state, 
   message.raw = new Response('Received: 2027-01-01\r\n' + rawMail).body
   await deliver()
   assert.deepEqual(forwarded, [destination])
-  assert.equal(store.size, 1)
+  assert.equal(originals(store).length, 1)
   assert.equal(rows().length, 1)
   assert.equal(rows()[0].unread, 0)
   assert.equal(rows()[0].trashed, 1)
+})
+
+for (const retry of [false, true]) {
+  test('concurrent ' + (retry ? 'retries of a confirmed failure' : 'initial deliveries') + ' claim forwarding once', async t => {
+    const { message, store, env, deliver, rows, forwarded } = fixture(t)
+    if (retry) await deliver({ ...message, forward: async () => ({ permanentBounces: [destination] }) })
+    const calls = []
+    const put = env.STORAGE.put
+    env.STORAGE.put = async (key, ...args) => {
+      const result = await put(key, ...args)
+      if (result) calls.push(key)
+      return result
+    }
+    let entered, finish
+    const arrived = new Promise(resolve => { entered = resolve })
+    const gate = new Promise(resolve => { finish = resolve })
+    const first = deliver({ ...message, raw: new Response(rawMail).body,
+      async forward(address) { entered(); await gate; await message.forward(address) } })
+    await arrived
+    await deliver({ ...message, raw: new Response('Received: later\r\n' + rawMail).body })
+    finish()
+    await first
+    assert.deepEqual(forwarded, [destination])
+    assert.equal(rows().length, 1)
+    assert.equal(rows()[0].forward_status, 'sent')
+    assert.equal(calls.filter(key => key.startsWith('inbox/')).length, retry ? 0 : 1)
+    assert.equal(new TextDecoder().decode(store.get('inbox/' + rows()[0].id).arrayBuffer()), rawMail)
+  })
+}
+
+test('index recovery never overwrites or resends the first EML', async t => {
+  const { message, store, env, deliver, rows, forwarded } = fixture(t)
+  const prepare = env.DB.prepare
+  env.DB.prepare = sql => {
+    if (sql.startsWith('INSERT') || sql.startsWith('SELECT forward_status')) throw new Error('D1 unavailable')
+    return prepare(sql)
+  }
+  await deliver()
+  assert.equal(rows().length, 0)
+  assert.equal(originals(store).length, 1)
+  const original = store.get(originals(store)[0])
+  env.DB.prepare = prepare
+  await deliver({ ...message, raw: new Response('Received: later\r\n' + rawMail).body })
+  assert.equal(rows()[0].created_at, Number(original.customMetadata.createdAt))
+  assert.equal(rows()[0].forward_status, 'sent')
+  assert.equal(store.get(originals(store)[0]), original)
+  assert.deepEqual(forwarded, [destination])
+})
+
+test('redelivery recovers an interrupted archive and a failed claim without overwriting the EML', async t => {
+  const { env, store, message, rows, deliver, forwarded } = fixture(t)
+  const put = env.STORAGE.put
+  env.STORAGE.put = async (key, ...args) => {
+    if (key.startsWith('inbox/')) await put(key, ...args)
+    throw new Error('lost write response')
+  }
+  await deliver()
+  const first = store.get(originals(store)[0])
+  assert.deepEqual(forwarded, [])
+  assert.equal(rows()[0].forward_status, 'failed')
+  env.STORAGE.put = put
+  await deliver({ ...message, raw: new Response(rawMail).body })
+  assert.deepEqual(forwarded, [destination])
+  assert.equal(rows()[0].forward_status, 'sent')
+  assert.equal(store.get(originals(store)[0]), first)
+})
+
+test('a lost D1 connection cannot authorize an unverified legacy destination', async t => {
+  const { env, db, store, forwarded, deliver } = fixture(t)
+  db.prepare('INSERT INTO mailboxes VALUES (?,?)').run(destination, 2)
+  env.DB.prepare = () => { throw new Error('offline') }
+  await assert.rejects(deliver, /Mailbox lookup unavailable/)
+  assert.deepEqual(forwarded, [])
+  assert.equal(store.size, 0)
 })
 
 test('reused Message-ID with different body or envelope mailbox is a new delivery', async t => {
@@ -157,7 +250,7 @@ test('reused Message-ID with different body or envelope mailbox is a new deliver
   message.raw = new Response(rawMail).body
   await deliver()
   assert.deepEqual(forwarded, [destination, destination])
-  assert.equal(store.size, 3)
+  assert.equal(originals(store).length, 3)
   assert.equal(rows().length, 3)
 })
 
@@ -219,6 +312,47 @@ test('redelivery after a permanent bounce honors a later switch-off', async t =>
   assert.equal(rows()[0].forward_status, 'failed')
 })
 
+for (const change of ['new target', 'switch back', 'unrelated', 'missing version', 'read failure']) {
+  test('a retry requires the original rule after ' + change, async t => {
+    const { db, env, setForward, rows, message, forwarded, deliver } = fixture(t)
+    await setForward(destination)
+    const get = env.STORAGE.get
+    if (change === 'read failure') env.STORAGE.get = async () => { throw new Error('unavailable') }
+    await deliver({ ...message, forward: async () => ({ permanentBounces: [destination] }) })
+    env.STORAGE.get = get
+    assert.equal(rows()[0].forward_status, 'failed')
+    if (change === 'new target' || change === 'switch back') await setForward('replacement@example.net')
+    if (change === 'switch back') await setForward(destination)
+    if (change === 'missing version') db.exec('UPDATE messages SET payload_hash=NULL')
+    if (change === 'unrelated') await saveForward(env, await readForwards(env), 'other@example.org',
+      { enabled: true, destination })
+    await deliver({ ...message, raw: new Response(rawMail).body })
+    assert.deepEqual(forwarded, change === 'unrelated' ? [destination] : [])
+    assert.equal(rows()[0].forward_status, change === 'unrelated' ? 'sent' : 'failed')
+  })
+}
+
+for (const stage of ['forward', 'receipt']) {
+  test('no second forwarding call if the ' + stage + ' outcome could not be recorded', async t => {
+    const { db, env, message, deliver, rows, forwarded } = fixture(t)
+    const put = env.STORAGE.put
+    if (stage === 'receipt') env.STORAGE.put = (key, ...args) => {
+      if (key.endsWith('/result')) throw new Error('lost receipt')
+      return put(key, ...args)
+    }
+    await deliver({ ...message, async forward(target) {
+      forwarded.push(target)
+      if (stage === 'forward') throw new Error('lost response')
+    } })
+    assert.equal(rows()[0].forward_status, stage === 'forward' ? 'unknown' : 'sent')
+    env.STORAGE.put = put
+    db.exec('DELETE FROM messages')
+    await deliver({ ...message, raw: new Response(rawMail).body })
+    assert.deepEqual(forwarded, [destination])
+    assert.equal(rows()[0].forward_status, 'unknown')
+  })
+}
+
 test('paused mailbox honors changes to independent forwarding without storing mail', async t => {
   const { db, setForward, forwarded, rejected, rows, store, deliver } = fixture(t)
   db.prepare('INSERT INTO removed_mailboxes VALUES (?,?)').run(mailbox, 1)
@@ -267,24 +401,25 @@ test('during D1 outage, only the current enabled web destination may receive mai
   assert.deepEqual(forwarded, [target])
 })
 
-test('forwarding errors do not discard the local copy', async t => {
+test('confirmed failed forwarding keeps the local copy and retries on redelivery', async t => {
   const { message, rows, store, forwarded, deliver } = fixture(t)
   const forward = message.forward
-  message.forward = async () => { throw new Error('unavailable') }
+  message.forward = async () => ({ permanentBounces: [destination] })
   await deliver()
   assert.equal(rows()[0].forward_status, 'failed')
-  assert.equal(store.size, 1)
+  assert.equal(originals(store).length, 1)
   message.forward = forward
   message.raw = new Response(rawMail).body
   await deliver()
   assert.deepEqual(forwarded, [destination])
   assert.equal(rows()[0].forward_status, 'sent')
-  assert.equal(store.size, 1)
+  assert.equal(originals(store).length, 1)
 })
 
 for (const stage of ['lookup', 'archive', 'index']) {
   test('forward independently on failure during ' + stage, async t => {
-    const { env, forwarded, store, rows, deliver } = fixture(t)
+    const { env, forwarded, store, rows, deliver, setForward } = fixture(t)
+    if (stage === 'lookup') await setForward(destination)
     const prepare = env.DB.prepare
     env.DB.prepare = sql => {
       if (stage === 'lookup' || (stage === 'index' && sql.startsWith('INSERT'))) {
@@ -292,13 +427,32 @@ for (const stage of ['lookup', 'archive', 'index']) {
       }
       return prepare(sql)
     }
-    if (stage === 'archive') env.STORAGE.put = async () => { throw new Error('unavailable') }
+    if (stage === 'archive') {
+      const put = env.STORAGE.put
+      env.STORAGE.put = async (key, ...args) => {
+        if (key.startsWith('inbox/')) throw new Error('unavailable')
+        return put(key, ...args)
+      }
+    }
     await deliver()
     assert.deepEqual(forwarded, [destination])
     assert.deepEqual(rows(), [])
-    assert.equal(store.size, stage === 'index' ? 1 : 0)
+    assert.equal(originals(store).length, stage === 'index' ? 1 : 0)
   })
 }
+
+test('confirmed failures cannot cause unbounded reads or external submissions', async t => {
+  const { rows, message, deliver } = fixture(t)
+  let calls = 0
+  for (let i = 0; i < 6; i++) {
+    await deliver({ ...message, raw: new Response(rawMail).body, async forward(target) {
+      calls++
+      return { permanentBounces: [target] }
+    } })
+  }
+  assert.equal(calls, 3)
+  assert.equal(rows()[0].forward_status, 'failed')
+})
 
 test('when neither destination succeeds the handler fails', async t => {
   const { env, message, deliver } = fixture(t)

@@ -46,6 +46,7 @@ async function compareSending(domain,env,checks) {
   const values = sending.map(c=>targets.find(r=>c.name===r.name && c.type===r.type));
   if (values.filter(Boolean).length!==targets.length || sending.some((c,i)=>!values[i] && c.key!=='rsend')) return;
   for (const [i,c] of sending.entries()) {
+    if (!values[i]) continue;
     c.expected = values[i];
     const existing = rows.filter(r=>host(r.name)===c.name);
     const same = existing.filter(r=>r.type===c.type);
@@ -81,12 +82,15 @@ export async function dnsCheck(domain,env,compare=false) {
   if (!domain || address('a@'+domain)!=='a@'+domain || !await env.DB.prepare(
     'SELECT 1 FROM mailboxes WHERE substr(address,instr(address,?)+1)=? LIMIT 1').bind('@',domain).first())
     throw new MailError('请先添加属于该域名的邮箱。');
-  const checks = checksFor(domain);
+  let checks = checksFor(domain);
   let compared = false;
   if (compare) {
     try { compared = !!await compareSending(domain,env,checks); }
     catch { /* Management outages must not disable public DNS diagnostics. */ }
   }
+  // An optional alias may belong to another application. Only diagnose it
+  // when Resend requires it or we have no provider-specific record list.
+  if (compared) checks = checks.filter(c=>c.key==='mx' || c.expected);
   const sources = Object.fromEntries(await Promise.all(checks.map(async c=>{
     if (c.conflict) return [c.key,'conflict'];
     // A previous public answer may outlive a record that was just removed.
@@ -98,6 +102,7 @@ export async function dnsCheck(domain,env,compare=false) {
   const unresolved = checks.filter(c=>c.configured===undefined && ['missing','error'].includes(sources[c.key]));
   const result = {sources};
   if (compare) result.resendCheck = compared ? 'matched' : 'unavailable';
+  if (compared) result.requiredSending = checks.filter(c=>c.expected).map(c=>c.key);
   if (unresolved.length && env.MAIL_CF_ADMIN) {
     try {
       const config = settings(env);

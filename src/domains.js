@@ -41,7 +41,16 @@ export async function configuration(env,user) {
     resend:!!env.MAIL_RESEND_ADMIN,domains:[...domains]}});
 }
 
-async function register(db,email) {
+async function register(env,email) {
+  const db = env.DB;
+  // Forwarding changes take the destination domain lock as well as the source
+  // lock. This check and the insert cannot race a newly verified destination.
+  const state = await readForwards(env);
+  for (const source of new Set([...Object.keys(state.defaults), ...Object.keys(state.overrides)])) {
+    const rule = forwardRule(state,source);
+    if (rule.enabled && rule.destination === email)
+      throw new MailError('此地址是正在使用的转发目标，请先关闭或更换转发目标。',409);
+  }
   const [added,restored] = await db.batch([
     db.prepare('INSERT OR IGNORE INTO mailboxes(address,created_at) VALUES(?,?)').bind(email,Date.now()),
     db.prepare('DELETE FROM removed_mailboxes WHERE address=?').bind(email)
@@ -185,7 +194,7 @@ async function setup(path,env,input,email,domain) {
   const options = {token:resend||input.resendToken,domain,canResume,resumeId:input.resumeId,
     hasKey:bound||!!row.saved,reissued:row.released_at!=null,
     saveKey:secret=>saveKey(env,domain,secret,false,row.retired_hashes)};
-  if (!repair) return json(await setupResend({...options,
+  if (!repair) return json(await setupResend({...options,writeDns:write,
     applyDns:write ? records=>configureSendingDns({token,accountId,domain,records}) : undefined}));
 
   const inspected = await inspectResendDomain(resend.trim(),domain);
@@ -238,7 +247,7 @@ export async function manage(request,env,path,ctx) {
   if (path==='/api/setup/mx-preview' || path==='/api/setup/mx-backup' || path==='/api/setup/sending-preview')
     return setup(path,env,input,email,domain);
   const operation=withLock(env.DB,domain,async()=>{
-    if (path==='/api/mailboxes') return register(env.DB,email);
+    if (path==='/api/mailboxes') return register(env,email);
     if (releasing) return releaseDomain(env,domain,input.releaseResend.cleanupDns===true,input.releaseResend);
     if (path==='/api/mailboxes/remove') return remove(env.DB,domain,email);
     return setup(path,env,input,email,domain);

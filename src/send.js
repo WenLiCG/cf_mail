@@ -22,11 +22,13 @@ async function sourceFor(form, env, from) {
     throw new MailError('请只选择一封有效的原邮件。');
   }
   const row = await env.DB.prepare(
-    'SELECT folder,mailbox,status,provider_id FROM messages WHERE id=? AND trashed=0'
+    'SELECT folder,mailbox,status,provider_id, EXISTS(SELECT 1 FROM removed_mailboxes WHERE address=messages.mailbox) AS paused '+
+    'FROM messages WHERE id=? AND trashed=0'
   ).bind(id).first();
   if (!row || (row.folder === 'sent' && row.status !== 'sent')) {
     throw new MailError('原邮件不存在、已移到回收站或尚未成功发送。');
   }
+  if (row.paused) throw new MailError('原邮件所属邮箱已暂停，请恢复后再发送。',403);
   if (!forwarding && row.mailbox !== from) throw new MailError('请使用原邮箱回复。');
   if (row.folder === 'inbox') {
     if (forwarding) throw new MailError('请选择已发送的邮件进行转发。');
@@ -108,11 +110,25 @@ async function compose(req, env) {
 
 async function deliver(env, mail, id, channel, credential) {
   if (channel === 'verified_only') {
-    const result = await env.EMAIL.send({
-      ...mail, attachments: mail.attachments?.map(f=>({...f,type:'application/octet-stream',disposition:'attachment'}))
-    });
-    if (result?.permanentBounces?.length) throw new MailError('收件服务器拒收，请核对地址。',422);
-    return result?.messageId || null;
+    let result;
+    try {
+      result = await env.EMAIL.send({
+        ...mail, attachments: mail.attachments?.map(f=>({...f,type:'application/octet-stream',disposition:'attachment'}))
+      });
+    } catch (error) {
+      // Only explicit pre-delivery refusals are safe to retry as a whole.
+      if (['E_RECIPIENT_SUPPRESSED','E_CONTENT_TOO_LARGE','E_HEADER_NOT_ALLOWED','E_ACCOUNT_SUSPENDED',
+        'E_DAILY_LIMIT_EXCEEDED','E_RATE_LIMIT_EXCEEDED'].includes(error?.code))
+        throw new MailError('Cloudflare 已拒绝发送，请核对地址、邮件内容和发信额度。',422);
+      throw error;
+    }
+    if (result?.permanentBounces?.length) {
+      if (mail.to.every(recipient=>result.permanentBounces.includes(recipient)))
+        throw new MailError('收件服务器拒收，请核对地址。',422);
+      throw new Error('Partial delivery');
+    }
+    if (!result?.messageId) throw new Error('Missing delivery confirmation');
+    return result.messageId;
   }
   const res = await fetch('https://api.resend.com/emails',{
     method:'POST', redirect:'manual', signal:AbortSignal.timeout(20000),
@@ -139,19 +155,26 @@ export async function send(req, env) {
     const prev = await env.DB.prepare('SELECT status,payload_hash FROM messages WHERE id=?').bind(id).first();
     if (prev.payload_hash !== digest) throw new MailError('内容已修改，请重新创建邮件。',409);
     if (prev.status === 'sent') return json({id,status:'sent'});
-    if (prev.status !== 'failed' || !(await env.DB.prepare("UPDATE messages SET status='pending' WHERE id=? AND status='failed'").bind(id).run()).meta.changes)
+    if (prev.status !== 'failed' || !(await env.DB.prepare("UPDATE messages SET status='pending',created_at=? WHERE id=? AND status='failed' AND trashed=0").bind(Date.now(),id).run()).meta.changes)
       throw new MailError('正在发送或结果未知，请先检查已发送，避免重复投递。',409);
   }
-  let committed = false;
+  let committed = false, remoteId;
   try {
     await env.STORAGE.put('sent/'+id, raw);
     committed = true;
-    const remoteId = await deliver(env,mail,id,channel,credential);
-    await env.DB.prepare("UPDATE messages SET status='sent',provider_id=? WHERE id=?").bind(remoteId,id).run();
+    remoteId = await deliver(env,mail,id,channel,credential);
+    await env.DB.prepare("UPDATE messages SET status='sent',provider_id=? WHERE id=? AND status='pending'").bind(remoteId,id).run();
     return json({id,status:'sent'});
   } catch (e) {
     const status = !committed || e instanceof MailError ? 'failed' : 'unknown';
-    await env.DB.prepare('UPDATE messages SET status=? WHERE id=?').bind(status,id).run();
+    try {
+      // A lost D1 acknowledgement must not downgrade an already committed send.
+      await env.DB.prepare("UPDATE messages SET status=?,provider_id=? WHERE id=? AND status='pending'")
+        .bind(remoteId ? 'sent' : status,remoteId || null,id).run();
+      if (remoteId) return json({id,status:'sent'});
+    } catch {
+      console.error('Send result could not be recorded');
+    }
     if (e instanceof MailError) throw e;
     throw new MailError(committed ? '发信状态暂时无法确认，请先核对发件记录，避免重复发送。' : '保存失败，邮件未发送，请稍后重试。',502);
   }

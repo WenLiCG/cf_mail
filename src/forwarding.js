@@ -38,7 +38,7 @@ async function loadRule(env, mailbox, change) {
   const revision = version(state.revision)
   if (!change) {
     const last = await env.DB.prepare("SELECT forward_status AS status,created_at AS at FROM messages " +
-      "WHERE mailbox=? AND folder='inbox' AND forward_status IN ('sent','failed') ORDER BY created_at DESC LIMIT 1")
+      "WHERE mailbox=? AND folder='inbox' AND forward_status IN ('sent','failed','unknown') ORDER BY created_at DESC LIMIT 1")
       .bind(mailbox).first()
     const detail = { address: mailbox, paused, ...rule, revision, last, targets: [],
       live: !!(env.MAIL_CF_ADDRESSES || env.MAIL_CF_ADMIN) }
@@ -73,5 +73,10 @@ export async function forwarding(request, env) {
       (input.enabled ? typeof input.destination !== 'string' : Object.hasOwn(input, 'destination')) ||
       Object.keys(input).some(key => !['address','revision','enabled','destination'].includes(key)))
     throw new MailError('转发参数不完整，请刷新后重试。')
-  return withLock(env.DB, mailbox.split('@')[1], () => loadRule(env, mailbox, input))
+  const source = mailbox.split('@')[1]
+  const target = input.enabled ? address(input.destination).split('@')[1] : source
+  const save = () => loadRule(env, mailbox, input)
+  if (source === target) return withLock(env.DB, source, save)
+  const [first, second] = [source, target].sort()
+  return withLock(env.DB, first, () => withLock(env.DB, second, save))
 }

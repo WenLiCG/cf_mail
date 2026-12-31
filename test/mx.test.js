@@ -12,12 +12,12 @@ function fixture() {
   const state={
     rows:[{name:domain,type:'MX',content:'old.example.org',id:'a'.repeat(32),priority:0,ttl:300,comment:'old'},
       {name:domain,type:'TXT',content:old,id:'b'.repeat(32),ttl:1}],
-    writes:[],enabled:false,sts:[]
+    writes:[],enabled:false,sts:[],dkim:[],required:structuredClone(required)
   };
   const zone={
-    list:async(_,q)=>q.name===domain?state.rows:state.sts,
+    list:async(_,q)=>q.name===domain?state.rows:q.name.startsWith('_mta-sts.')?state.sts:state.dkim,
     async request(path,method='GET',batch) {
-      if (path==='/email/routing/dns') return required;
+      if (path==='/email/routing/dns') return state.required;
       if (path==='/email/routing') return {enabled:state.enabled,status:state.enabled?'ready':'unconfigured'};
       assert.equal(path,'/dns_records/batch');
       assert.equal(method,'POST');
@@ -80,6 +80,43 @@ test('stale approvals expire, including when no record was changed',async t=>{
   await assert.rejects(apply(undefined,plan),/重新预览/);
   assert.equal(state.saved,undefined);
   assert.deepEqual(state.writes,[]);
+});
+
+test('backup is retained but no writes occur if routing, policy or provider targets change during backup',async()=>{
+  const dkim={name:'cf._domainkey.'+domain,type:'TXT',content:'v=DKIM1; p=example'};
+  for(const change of [
+    s=>s.sts.push({type:'TXT',content:'v=STSv1; id=456'}),
+    s=>s.dkim.push({...dkim,content:'v=DKIM1; p=other'}),
+    s=>s.required[0].content='new.mx.cloudflare.net',
+    s=>s.required[0].priority=99,
+    s=>s.required[2].content='v=DKIM1; p=changed',
+    s=>s.enabled=true
+  ]){
+    const {state,storage,apply}=fixture();
+    state.required.push({...dkim});
+    storage.get=async()=>{change(state);return {text:async()=>state.saved};};
+    await assert.rejects(apply(),/MTA-STS|DKIM|备份后发生变化/);
+    assert.equal(JSON.parse(state.saved).originals.mx[0].content,'old.example.org');
+    assert.deepEqual(state.writes,[]);
+  }
+});
+
+test('MX acceptance tolerates reordered hosts but checks priority by host and never undoes a live service',async()=>{
+  for (const swapPriority of [false,true]) {
+    const {state,apply}=fixture();
+    state.required.push({...required[0],content:'route2.mx.cloudflare.net',priority:99});
+    const result=apply(async()=>{
+      state.enabled=true;
+      state.rows.push(...state.required.filter(r=>r.type==='MX').reverse().map((r,i)=>({
+        ...r,id:String(i+1).repeat(32),ttl:300,content:r.content.toUpperCase(),
+        priority:swapPriority ? (i===0?5:99) : r.priority
+      })));
+      return {message:'ok'};
+    });
+    if (swapPriority) await assert.rejects(result,/不一致.*下载备份恢复/);
+    else assert.match((await result).message,/已切换/);
+    assert.equal(state.writes.length,1);
+  }
 });
 
 test('restore original MX and SPF when activation definitely failed and no other change happened',async()=>{

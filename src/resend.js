@@ -112,7 +112,7 @@ async function createSendingKey(api, domain, id, saveKey, adminToken, reissued) 
   }
 }
 
-export async function setupResend({ token, domain, applyDns, saveKey, hasKey, reissued=false, inspected, canResume=false, resumeId }) {
+export async function setupResend({ token, domain, applyDns, writeDns=false, saveKey, hasKey, reissued=false, inspected, canResume=false, resumeId }) {
   if (typeof token !== 'string' || !token.trim()) throw permission();
   domain = address('x@' + domain).slice(2);
   token = token.trim();
@@ -120,7 +120,7 @@ export async function setupResend({ token, domain, applyDns, saveKey, hasKey, re
   // Continue only the original domain. A stale poll must never recreate it,
   // repeat DNS changes or trigger verification on another domain with the same name.
   const resuming = resumeId !== undefined;
-  if (resuming && (!canResume || !validId(resumeId) || inspected || applyDns))
+  if (resuming && (!canResume || !validId(resumeId) || inspected || applyDns || writeDns))
     throw new MailError('发信验证参数无效，请重新打开「配置收发」。');
   const found = resuming ? {id:resumeId} : inspected || await findByName(api, '/domains', domain);
   let info = inspected || (found ? await api('/domains/' + found.id) : await api('/domains', 'POST', {
@@ -128,16 +128,17 @@ export async function setupResend({ token, domain, applyDns, saveKey, hasKey, re
   }));
   const id = found?.id ?? info.id;
   checkDomain(info, domain, id);
-  if (!resuming && info.status !== 'verified') {
-    if (applyDns) {
-      const records = sendingRecords(info);
-      try {
-        await applyDns(records);
-      } catch (error) {
-        if (error instanceof MailError) throw error;
-        throw new MailError('发信 DNS 写入失败，请对照 Resend → Domains 在 Cloudflare 中核对 DKIM 和 SPF 记录后重试。');
-      }
+  // Resend may still consider a domain verified after a DNS record was removed.
+  if (applyDns && (writeDns || info.status !== 'verified')) {
+    const records = sendingRecords(info);
+    try {
+      await applyDns(records);
+    } catch (error) {
+      if (error instanceof MailError) throw error;
+      throw new MailError('发信 DNS 写入失败，请对照 Resend → Domains 在 Cloudflare 中核对 DKIM 和 SPF 记录后重试。');
     }
+  }
+  if (!resuming && info.status !== 'verified') {
     // Pending and temporary failures are already being rechecked by Resend.
     if (['not_started', 'failed', 'partially_failed'].includes(info.status)) {
       const verification = await api('/domains/' + id + '/verify', 'POST', {});

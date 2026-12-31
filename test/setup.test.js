@@ -23,7 +23,13 @@ async function simulate(t,options) {
 }
 
 test('managed setup uses server credentials, adds only requested records and resumes after DNS delay',async t=>{
-  const writes=[],auth=[],rules=[];
+  const writes=[],auth=[],rules=[],dns=[];
+  const records=[
+    {record:'DKIM',name:'resend._domainkey',type:'TXT',value:'p=ABCDEFGHIJKLMNOPQRSTUVWXYZ'},
+    {record:'SPF',name:'send',type:'MX',value:'feedback-smtp.ap-northeast-1.amazonses.com',priority:10},
+    {record:'SPF',name:'send',type:'TXT',value:'v=spf1 include:amazonses.com ~all'},
+    {record:'SPF',name:'rsend',type:'CNAME',value:'send.forge.rmta.net'}
+  ];
   let found=false,verified=false;
   const {config,post,db}=await simulate(t,{bindings,outbound:async req=>{
     const url=new URL(req.url);
@@ -35,14 +41,9 @@ test('managed setup uses server credentials, adds only requested records and res
       if(path==='/email/routing/rules') {rules.push(body);return ok(body);}
       if(path==='/domains') {
         found=true;
-        return Response.json({...info,status:'not_started',records:[
-          {record:'DKIM',name:'resend._domainkey',type:'TXT',value:'p=ABCDEFGHIJKLMNOPQRSTUVWXYZ'},
-          {record:'SPF',name:'send',type:'MX',value:'feedback-smtp.ap-northeast-1.amazonses.com',priority:10},
-          {record:'SPF',name:'send',type:'TXT',value:'v=spf1 include:amazonses.com ~all'},
-          {record:'SPF',name:'rsend',type:'CNAME',value:'send.forge.rmta.net'}
-        ]});
+        return Response.json({...info,status:'not_started',records});
       }
-      if(path==='/dns_records/batch') return ok(body);
+      if(path==='/dns_records/batch') {dns.push(...body.posts);return ok(body);}
       if(path==='/domains/dom1/verify') return Response.json({id:'dom1'});
       if(path==='/api-keys') return Response.json({id:'scope1',token:'re_local_sender'});
     } else {
@@ -50,9 +51,9 @@ test('managed setup uses server credentials, adds only requested records and res
       if(path==='/email/routing') return ok({enabled:true,status:'ready'});
       if(path==='/email/routing/rules') return ok(rules);
       if(path==='/email/routing/rules/catch_all') return ok({enabled:false,matchers:[{type:'all'}],actions:[{type:'drop'}]});
-      if(path==='/dns_records') return ok([]);
+      if(path==='/dns_records') return ok(dns.filter(r=>r.name===url.searchParams.get('name')));
       if(path==='/domains') return found?page(info):page();
-      if(path==='/domains/dom1') return Response.json({...info,status:verified?'verified':'pending'});
+      if(path==='/domains/dom1') return Response.json({...info,status:verified?'verified':'pending',records});
       if(path==='/api-keys') return page();
     }
     return new Response('',{status:500});

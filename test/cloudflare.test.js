@@ -56,7 +56,10 @@ function mock(t, options = {}) {
     }
     if (method === 'POST' && path === rules) state.pages[0].push(body);
     if (method === 'PUT' && path === fallback) state.catchAll = body;
-    if (method === 'POST' && path === '/dns_records/batch') state.dns.push(...body.posts);
+    if (method === 'POST' && path === '/dns_records/batch') {
+      state.dns.push(...body.posts);
+      state.afterWrite?.(state.dns);
+    }
     return ok(state.badSave ? {} : body);
   });
   t.after(() => {
@@ -213,6 +216,20 @@ test('sending preflight refuses any conflict, even on the last record', async t 
     await assert.rejects(sending(), /冲突/);
   }
   assert.deepEqual(cf.writes, []);
+});
+
+test('a successful batch response cannot hide a missing or altered record on readback',async t=>{
+  const cf=mock(t);
+  for (const change of [
+    rows=>rows.pop(),
+    rows=>rows.find(r=>r.type==='MX').priority=1,
+    rows=>rows.push({...rows[0]})
+  ]) {
+    cf.dns=[];
+    cf.afterWrite=change;
+    await assert.rejects(sending(),/信息不完整|冲突/);
+  }
+  assert.equal(cf.writes.length,3);
 });
 
 test('arbitrary DNS names, root MX, bad values and duplicates are rejected before accessing API', async t => {

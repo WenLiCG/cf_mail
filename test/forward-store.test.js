@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { MailError } from '../src/common.js'
 import { readForwards, forwardRule, saveForward } from '../src/forward-store.js'
+import { receive } from '../src/incoming.js'
 
 const primary = 'hello@example.org'
 const second = 'another@example.org'
@@ -71,6 +73,33 @@ test('invalid or unavailable overrides never fall back to a legacy forwarding ad
   await assert.rejects(saveForward(env, state, primary, off), problem(503))
 })
 
+test('legacy overrides remain readable and rule versions change only for the edited mailbox', async () => {
+  let data = { change: 'legacy-id', rules: { [primary]: legacy } }
+  const env = { STORAGE: {
+    get: async () => ({ etag: 'sample', json: async () => data }),
+    put: async (_, body) => {
+      data = JSON.parse(body)
+      return { etag: crypto.randomUUID() }
+    },
+  } }
+  const initial = await readForwards(env)
+  assert.deepEqual(initial.versions, {})
+  await saveForward(env, initial, primary, replacement)
+  const edited = await readForwards(env)
+  assert.ok(edited.versions[primary])
+  await saveForward(env, edited, second, off)
+  const unrelated = await readForwards(env)
+  assert.equal(unrelated.versions[primary], edited.versions[primary])
+  await saveForward(env, unrelated, primary, legacy)
+  assert.notEqual((await readForwards(env)).versions[primary], edited.versions[primary])
+  // v1 readers accept only these two fields and the exact, unextended rule.
+  assert.deepEqual(Object.keys(data).sort(), ['change', 'rules'])
+  assert.equal(typeof data.change, 'string')
+  assert.deepEqual(data.rules, { [primary]: legacy, [second]: off })
+  data.change = 'v2:{"bad":"x"}'
+  await assert.rejects(readForwards(env), problem(503))
+})
+
 test('R2 serializes simultaneous creates and edits, including disabling the fallback', async t => {
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: '127.0.0.1', port: 0, compatibilityDate: '2026-12-16',
@@ -105,4 +134,43 @@ test('R2 serializes simultaneous creates and edits, including disabling the fall
   assert.deepEqual(forwardRule(await readForwards(env), primary), off)
   await env.STORAGE.put('settings/forwarding-v1.json', '{')
   await assert.rejects(readForwards(env), problem(503))
+  await env.STORAGE.delete('settings/forwarding-v1.json')
+  await assert.rejects(readForwards(env), problem(503))
+})
+
+test('D1 and R2 recover an index without replacing the first original or repeating forwarding', async t => {
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    host: '127.0.0.1', port: 0, compatibilityDate: '2026-12-16',
+    modules: [{ type: 'ESModule', path: 'empty.js', contents: 'export default {}' }],
+    d1Databases: ['DB'], r2Buckets: ['STORAGE'],
+  }))
+  t.after(() => mf.dispose())
+  const DB = await mf.getD1Database('DB')
+  const STORAGE = await mf.getR2Bucket('STORAGE')
+  const env = { DB, STORAGE }
+  const sql = await readFile(new URL('../schema.sql', import.meta.url), 'utf8')
+  for (const statement of sql.split(';')) {
+    if (statement.trim()) await DB.prepare(statement).run()
+  }
+  await DB.prepare('INSERT INTO mailboxes VALUES (?, 1)').bind(primary).run()
+  await saveForward(env, await readForwards(env), primary, replacement)
+  const calls = []
+  const deliver = value => receive({
+    from: 'from@example.com', to: primary,
+    headers: new Headers({ 'message-id': '<abc@example.com>' }),
+    raw: new Response('Received: ' + value + '\r\n\r\nHello').body,
+    async forward(target) { calls.push(target) },
+  }, env)
+  await Promise.all([deliver('one'), deliver('two')])
+  const index = () => DB.prepare('SELECT id,forward_status,payload_hash FROM messages').first()
+  const original = await index()
+  assert.equal(original.forward_status, 'sent')
+  assert.ok(original.payload_hash)
+  const snapshot = await STORAGE.head('inbox/' + original.id)
+  assert.equal(snapshot.customMetadata.ruleHash, original.payload_hash)
+  await DB.prepare('DELETE FROM messages WHERE id=?').bind(original.id).run()
+  await deliver('three')
+  assert.deepEqual(await index(), original)
+  assert.equal((await STORAGE.head('inbox/' + original.id)).etag, snapshot.etag)
+  assert.deepEqual(calls, [replacement.destination])
 })

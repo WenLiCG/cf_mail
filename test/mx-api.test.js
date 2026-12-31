@@ -14,7 +14,7 @@ const required=[
 const exact={address,mode:'exact',enableRouting:true};
 const ok=result=>Response.json({success:true,result});
 
-async function fixture(t,managed=true) {
+async function fixture(t,managed=true,conflictAfterBackup=false) {
   const mx={id:'1'.repeat(32),name:domain,type:'MX',content:domain,priority:0,ttl:1};
   const spf={id:'2'.repeat(32),name:domain,type:'TXT',content:oldSpf,ttl:1};
   const other={id:'3'.repeat(32),name:domain,type:'TXT',content:'unrelated-site-verification',ttl:1};
@@ -30,7 +30,12 @@ async function fixture(t,managed=true) {
       if(req.method==='GET') {
         if(path==='/client/v4/zones') return ok(url.searchParams.get('name')===domain?[zone]:[]);
         if(path==='/email/routing') return ok({enabled,status:enabled?'ready':'unconfigured'});
-        if(path==='/email/routing/rules') return ok(rules);
+        if(path==='/email/routing/rules') {
+          if(conflictAfterBackup && (await bucket.list({prefix:'mx-backup/'+domain+'/'})).objects.length)
+            return ok([{enabled:true,matchers:[{type:'literal',field:'to',value:address}],
+              actions:[{type:'forward',value:['elsewhere@example.org']}]}]);
+          return ok(rules);
+        }
         if(path==='/email/routing/rules/catch_all') return ok({enabled:false,source:'api',matchers:[{type:'all'}],actions:[{type:'drop'}]});
         if(path==='/email/routing/dns') return ok(required);
         if(path==='/dns_records') return ok(records.filter(r=>r.name===url.searchParams.get('name')));
@@ -123,6 +128,14 @@ test('no default overwrite and no writes for a stale or mismatched MX confirmati
   await post('setup/mx-preview',{address},true);
   await post('setup/routing',{...exact,migration},true);
   assert.deepEqual(writes,[]);
+});
+
+test('a competing route discovered after backup stops MX cutover before the first write',async t=>{
+  const {post,writes}=await fixture(t,true,true);
+  const {fingerprint}=await post('setup/mx-preview',{address});
+  await post('setup/routing',{...exact,migration:{domain,fingerprint}},true);
+  assert.deepEqual(writes,[]);
+  assert.equal((await post('setup/mx-backup',{address})).domain,domain);
 });
 
 test('temporary credentials cannot migrate mail service for a whole domain',async t=>{

@@ -6,6 +6,25 @@ import { dnsCheck } from './dns.js';
 import { forwarding } from './forwarding.js';
 
 const columns = 'id,folder,mailbox,sender,recipient,subject,snippet,created_at,unread,attachments,status,trashed,forward_status';
+const pendingWindow = 5 * 60 * 1000;
+
+// The last attempt time is refreshed when a failed send is reclaimed. A timed
+// out attempt needs reconciliation, never automatic redelivery.
+function visibleStatus(row) {
+  if (row.folder === 'sent' && row.status === 'pending' && row.created_at <= Date.now()-pendingWindow)
+    return {...row,status:'unknown'};
+  return row;
+}
+
+async function confirmSent(env,id) {
+  if (!await env.STORAGE.head('sent/'+id))
+    throw new MailError('邮件内容暂不可用，请核对保存状态。',503);
+  const result = await env.DB.prepare("UPDATE messages SET status='sent',provider_id=coalesce(provider_id,'manual') "+
+    "WHERE id=? AND folder='sent' AND trashed=0 AND (status='unknown' OR (status='pending' AND created_at<=?))")
+    .bind(id,Date.now()-pendingWindow).run();
+  if (!result.meta.changes) throw new MailError('仅可确认未移入回收站且发送状态待核对的邮件。',409);
+  return json({ok:true});
+}
 
 async function list(env, params) {
   const folder = params.get('folder') || 'inbox';
@@ -17,9 +36,10 @@ async function list(env, params) {
   const clauses = [folder === 'trash' ? 'trashed=1' : "trashed=0 AND folder=?"];
   const args = folder === 'trash' ? [] : [folder];
   const filter = mailbox ? ' AND mailbox=?' : '';
+  const normalized = mailbox && address(mailbox);
   if (mailbox) {
     clauses.push('mailbox=?');
-    args.push(address(mailbox));
+    args.push(normalized);
   }
   if (q) {
     clauses.push("instr(lower(sender||' '||recipient||' '||subject||' '||snippet), lower(?)) > 0");
@@ -27,9 +47,9 @@ async function list(env, params) {
   }
   const [rows, counts] = await env.DB.batch([
     env.DB.prepare('SELECT '+columns+' FROM messages WHERE '+clauses.join(' AND ')+' ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET ?').bind(...args,(page-1)*30),
-    env.DB.prepare("SELECT count(*) AS n FROM messages WHERE unread=1 AND folder='inbox' AND trashed=0"+filter).bind(...(mailbox ? [mailbox] : []))
+    env.DB.prepare("SELECT count(*) AS n FROM messages WHERE unread=1 AND folder='inbox' AND trashed=0"+filter).bind(...(mailbox ? [normalized] : []))
   ]);
-  return json({items:rows.results.slice(0,30),more:rows.results.length>30,unread:counts.results[0].n});
+  return json({items:rows.results.slice(0,30).map(visibleStatus),more:rows.results.length>30,unread:counts.results[0].n});
 }
 
 function download(data, name) {
@@ -65,8 +85,16 @@ async function detail(env,id,part) {
     if (!obj) throw new MailError('原始邮件暂不可用。',503);
     return download(obj.body, 'message.eml');
   }
-  const data = inbound ? await readIncoming(env,id) : await (await env.STORAGE.get('sent/'+id))?.json();
-  if (!data) throw new MailError('邮件内容暂不可用，请核对保存状态。',503);
+  let data;
+  try {
+    data = inbound ? await readIncoming(env,id) : await (await env.STORAGE.get('sent/'+id))?.json();
+  } catch {
+    console.warn('Message content unavailable');
+  }
+  if (!data) {
+    if (part) throw new MailError('邮件内容暂不可用，请核对保存状态。',503);
+    return json({...visibleStatus(row),contentUnavailable:true,text:'',files:[],raw_url:inbound ? url+'/raw' : null});
+  }
   const attachments = data.attachments || [];
   if (inbound && part === 'html' && data.html) return safeHtml(data.html);
   if (part) {
@@ -80,7 +108,7 @@ async function detail(env,id,part) {
     url:url+'/'+(data.rawFallback?'raw':i)
   }));
   const reply = data.replyTo?.[0]?.address || data.from?.address;
-  return json({...row,attachments:files.length,files,text:data.text || '',rawFallback:!!data.rawFallback,
+  return json({...visibleStatus(row),attachments:files.length,files,text:data.text || '',rawFallback:!!data.rawFallback,
     reply_to:inbound?reply:row.recipient,html_url:inbound && data.html ? url+'/html' : null,
     raw_url:inbound ? url+'/raw' : null});
 }
@@ -104,11 +132,18 @@ export async function handle(request,env,user,ctx) {
     return manage(request,env,path,ctx);
   if (get && path === '/api/dns') return dnsCheck(url.searchParams.get('domain'),env,url.searchParams.get('compare')==='1');
   if (get && path === '/api/messages') return list(env,url.searchParams);
-  if (!get && path === '/api/send') return send(request,env);
+  if (!get && path === '/api/send') {
+    const operation = send(request,env);
+    ctx?.waitUntil(operation.catch(()=>{}));
+    return operation;
+  }
   const match = path.match(/^\/api\/messages\/([a-f0-9-]{36,64})(?:\/(raw|html|\d+))?$/);
   if (match && get) return detail(env,match[1],match[2]);
   if (!get && match && !match[2]) {
-    const input = await (await bodyWithin(request,4096)).json();
+    const input = await (await bodyWithin(request,4096)).json().catch(()=>null);
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1)
+      throw new MailError('参数无效。');
+    if (input.confirmedSent === true) return confirmSent(env,match[1]);
     const field = Object.hasOwn(input,'unread') ? 'unread' : 'trashed';
     if (![0,1].includes(input[field])) throw new MailError('参数无效。');
     const rs = await env.DB.prepare('UPDATE messages SET '+field+'=? WHERE id=?').bind(input[field],match[1]).run();

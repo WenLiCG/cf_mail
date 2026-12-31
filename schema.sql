@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS folders ON messages(trashed,folder,created_at DESC);
 CREATE INDEX IF NOT EXISTS per_address ON messages(mailbox,trashed,folder,created_at DESC);
 CREATE INDEX IF NOT EXISTS unread ON messages(mailbox) WHERE unread=1 AND trashed=0 AND folder='inbox';
+CREATE INDEX IF NOT EXISTS messages_trash_page ON messages(trashed,created_at DESC,id DESC) WHERE trashed=1;
 
 CREATE TABLE IF NOT EXISTS removed_mailboxes (
   address TEXT PRIMARY KEY COLLATE NOCASE REFERENCES mailboxes(address),

@@ -105,6 +105,7 @@ test('the explicit comparison catches stale but syntactically valid DKIM and MX 
   assert.ok(formatOnly.dkim && formatOnly.returnMx);
   const checked=await api(path+'&compare=1');
   assert.equal(checked.resendCheck,'matched');
+  assert.deepEqual(checked.requiredSending,['dkim','spf','returnMx','rsend']);
   assert.deepEqual(checked.sources,{mx:'cloudflare',dkim:'conflict',spf:'cloudflare',returnMx:'conflict',rsend:'missing'});
   assert.equal(checked.dkim,false);
   assert.equal(checked.returnMx,false);
@@ -112,6 +113,53 @@ test('the explicit comparison catches stale but syntactically valid DKIM and MX 
   info.capabilities.receiving='enabled';
   assert.equal((await api(path+'&compare=1')).resendCheck,'unavailable');
   assert.deepEqual(state.writes,[]);
+});
+
+test('DNS readiness follows the provider record set and ignores unrelated optional aliases',async t=>{
+  const {api,state,info,key,bounce}=await fixture(t);
+  key.content=dkim;
+  bounce.content=mx;
+  const aliasRecord=info.records.pop();
+  const path='dns?domain='+domain+'&compare=1';
+  for (const unrelated of [false,true]) {
+    if (unrelated) state.records.push(record('rsend.'+domain,'CNAME','elsewhere.example.org'));
+    const data=await api(path);
+    assert.equal(data.resendCheck,'matched');
+    assert.deepEqual(data.requiredSending,['dkim','spf','returnMx']);
+    assert.deepEqual(data.sources,{mx:'cloudflare',dkim:'cloudflare',spf:'cloudflare',returnMx:'cloudflare'});
+    assert.equal(data.rsend,undefined);
+  }
+  info.records.push(aliasRecord);
+  const required=await api(path);
+  assert.deepEqual(required.requiredSending,['dkim','spf','returnMx','rsend']);
+  assert.equal(required.sources.rsend,'conflict');
+  assert.equal(required.rsend,false);
+  aliasRecord.name='mail';
+  const unsupported=await api(path);
+  assert.equal(unsupported.resendCheck,'unavailable');
+  assert.equal(unsupported.requiredSending,undefined);
+  assert.deepEqual(state.writes,[]);
+});
+
+test('a verified domain still permits explicit create-only DNS repair and blocks conflicts',async t=>{
+  const {api,state,info,key,bounce}=await fixture(t,{RESEND_KEYS:JSON.stringify({[domain]:'fixture'})});
+  info.status='verified';
+  const write={address,writeDns:true};
+  await api(send,write,true);
+  assert.deepEqual(state.writes,[]);
+  key.content=dkim;
+  bounce.content=mx;
+  const plan=await api(preview,{address});
+  assert.deepEqual(plan.rows.filter(r=>r.action==='add').map(r=>r.name),['rsend.'+domain]);
+  assert.ok((await api(send,{address,writeDns:false})).verified);
+  assert.ok((await api(send,{address,writeDns:false,resumeId:info.id})).verified);
+  assert.deepEqual(state.writes,[]);
+  assert.ok((await api(send,write)).verified);
+  assert.ok((await api(send,write)).verified);
+  assert.deepEqual(state.writes,['POST /dns_records/batch']);
+  assert.deepEqual(Object.keys(state.batches[0]),['posts']);
+  assert.deepEqual(state.batches[0].posts.map(r=>r.name),['rsend.'+domain]);
+  assert.ok((await api('dns?domain='+domain+'&compare=1')).rsend);
 });
 
 test('DNS replacement requires both managed credentials, even with valid temporary tokens',async t=>{

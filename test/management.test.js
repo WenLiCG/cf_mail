@@ -180,6 +180,16 @@ test('a D1 ciphertext copied to another domain cannot authorize mail there', asy
   assert.deepEqual(authorizations, ['Bearer ' + sendingKey]);
 });
 
+test('registration cannot turn an active external destination into a local address', async t => {
+  const { post, get } = await fixture(t);
+  const address = 'archive@example.net';
+  await post('mailboxes', { address }, 409);
+  assert.equal((await get('config')).mailboxes.length, 1);
+  const current = await post('forwarding',{address:original});
+  await post('forwarding',{address:original, revision:current.revision,enabled:false});
+  await post('mailboxes',{address});
+});
+
 test('setup locks protect only the busy domain and expire after an interrupted setup', async t => {
   const { post, db, probes } = await fixture(t);
   await post('mailboxes', { address: other });

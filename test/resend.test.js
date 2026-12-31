@@ -70,6 +70,18 @@ test('paginated exact match reuses existing key and skips DNS, verification and 
   assert.deepEqual(calls.map(c => c.url), ['GET /domains?limit=100', 'GET /domains?limit=100&after=last', 'GET /domains/dom-a']);
 });
 
+test('explicit DNS setup rechecks verified domains without re-verifying or issuing a duplicate key', async t => {
+  const calls = mockApi(t, page(info), info, page(info), info);
+  const applyDns = t.mock.fn(), saveKey = t.mock.fn();
+  const input = { ...options, writeDns:true, hasKey:true, applyDns, saveKey };
+  assert.ok((await setupResend(input)).verified);
+  assert.equal(applyDns.mock.callCount(),1);
+  assert.deepEqual(applyDns.mock.calls[0].arguments,[records]);
+  await assert.rejects(setupResend({...input,applyDns:async()=>{throw new MailError('冲突',409);}}), /冲突/);
+  assert.equal(saveKey.mock.callCount(),0);
+  assert.ok(calls.every(c=>c.url.startsWith('GET ')));
+});
+
 test('pending verification returns manual DNS instructions without another verify or a key', async t => {
   const pending = { ...info, status: 'pending' };
   const calls = mockApi(t, page(info), pending, pending);

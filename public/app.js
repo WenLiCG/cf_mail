@@ -149,6 +149,11 @@ function displaySubject(mail) {
   return subject
 }
 
+function readStatus(mail) {
+  if (mail.folder !== 'inbox') return ''
+  return mail.unread ? t('Unread', '未读') : t('Read', '已读')
+}
+
 function row(mail) {
   const el = node('button', 'row' + (mail.unread ? ' unread' : ''))
   el.dataset.id = mail.id
@@ -156,7 +161,11 @@ function row(mail) {
   const who = node('span', 'who truncate', firstLine(sender))
   who.title = who.textContent
   const date = node('span', 'date')
-  if (mail.attachments) date.append(icon('clip'))
+  if (mail.attachments) {
+    const count = mail.attachments
+    date.append(icon('clip'), node('span', 'visually-hidden',
+      t(count === 1 ? '1 attachment' : count + ' attachments', count + ' 个附件')))
+  }
   date.append(timestamp(mail.created_at))
   const subject = node('span', 'sub truncate', displaySubject(mail))
   const state = deliveryStatus()[mail.status]
@@ -165,7 +174,7 @@ function row(mail) {
   const snippet = mail.folder === 'inbox' && mail.snippet === '大邮件，请下载原始邮件查看'
     ? t('Large message. Download the original to read it.', mail.snippet) : mail.snippet
   const preview = (showAddress ? mail.mailbox + ' · ' : '') + firstLine(snippet)
-  el.append(who, date, subject, node('span', 'snippet truncate', preview))
+  el.append(node('span', 'visually-hidden read-status', readStatus(mail)), who, date, subject, node('span', 'snippet truncate', preview))
   el.onclick = () => openMail(mail.id, el)
   return el
 }
@@ -280,9 +289,46 @@ function showLetter(mail) {
   }
   const state = deliveryStatus()[mail.status]
   if (state) letter.append(node('p', 'attention', state))
+  if (mail.folder === 'sent' && mail.status === 'unknown') {
+    letter.append(node('p', 'hint', t('Check your provider’s sending logs before sending again. The original request may have been accepted.',
+      '请先查看服务商的发信记录。原请求可能已被接受，核对前请勿再次发送。')))
+    if (!mail.trashed && !mail.contentUnavailable) {
+      const button = node('button', '', t('Mark as submitted', '标记为已提交'))
+      button.onclick = () => confirmSubmitted(mail, button)
+      letter.append(button)
+    }
+  }
   if (mail.forward_status === 'sent') letter.append(node('p', 'hint forward-ok', t('Submitted for forwarding', '已提交转发')))
-  if (mail.forward_status === 'failed') letter.append(node('p', 'attention', t('Forwarding failed. The original is saved in this mailbox.', '转发失败，原件已保存在此邮箱。')))
+  if (mail.forward_status === 'failed') letter.append(node('p', 'attention', mail.contentUnavailable ?
+    t('Forwarding failed.', '转发失败。') : t('Forwarding failed. The original is saved in this mailbox.', '转发失败，原件已保存在此邮箱。')))
+  if (mail.forward_status === 'unknown' || mail.forward_status === 'pending')
+    letter.append(node('p', 'attention', t('Forwarding unconfirmed. Check the destination inbox.', '转发结果待确认，请核对目标收件箱。')))
   if (!activeMailbox(mail.mailbox)) letter.append(node('p', 'hint', mail.mailbox + t(' is paused. Check mail settings after you resume it.', ' 已暂停。恢复后请检查收发设置。')))
+  if (mail.contentUnavailable) {
+    letter.append(node('p', 'message-body', t('The original message is unavailable. Only the message details are shown. Reopen it later to check again.',
+      '无法读取邮件原件，当前仅显示邮件信息。请稍后重新打开查看。')))
+  } else showBody(letter, mail)
+  const raw = safeUrl(mail.raw_url)
+  if (raw && !mail.files?.some(file => file.url === mail.raw_url)) {
+    const a = node('a', 'download', t('Download original (.eml)', '下载原始邮件 (.eml)'))
+    a.href = raw
+    a.download = 'message.eml'
+    letter.append(a)
+  }
+  letter.scrollTop = 0
+  $('tools').hidden = false
+  $('move').replaceChildren(icon(mail.trashed ? 'restore' : 'trash'), mail.trashed ? t('Restore', '还原') : t('Move to trash', '移到回收站'))
+  $('move').disabled = false
+  const sent = mail.folder === 'sent' && mail.status === 'sent'
+  const available = !mail.trashed && !mail.contentUnavailable && activeMailbox(mail.mailbox)
+  $('reply').hidden = !available || (!sent && mail.folder !== 'inbox')
+  $('reply').replaceChildren(icon(sent ? 'replyAll' : 'reply'), sent ? t('Reply all', '回复全部') : t('Reply', '回复'))
+  $('forwardMail').hidden = !available || !sent
+  $('toggleRead').hidden = mail.folder !== 'inbox' || !!mail.trashed
+  updateReadButton(mail.unread)
+}
+
+function showBody(letter, mail) {
   const html = safeUrl(mail.html_url)
   const text = mail.rawFallback ? t('Download the original message to view it in a mail app.', mail.text) : mail.text
   const body = node('div', 'message-body', text || (html ? t('Only an HTML version is available.', '此邮件只有 HTML 正文。') : t('(No message body)', '（无正文）')))
@@ -315,24 +361,26 @@ function showLetter(mail) {
     }
     letter.append(attachments)
   }
-  const raw = safeUrl(mail.raw_url)
-  if (raw && !mail.files?.some(file => file.url === mail.raw_url)) {
-    const a = node('a', 'download', t('Download original (.eml)', '下载原始邮件 (.eml)'))
-    a.href = raw
-    a.download = 'message.eml'
-    letter.append(a)
+}
+
+async function confirmSubmitted(mail, button) {
+  if (!confirm(t('Have you verified that your provider accepted this message? This updates the record only and will not resend the message.',
+    '已向服务商核实这封邮件已被接受？此操作只更新记录，不会重新发送。'))) return
+  button.disabled = true
+  try {
+    await api(detailPath(mail.id), { confirmedSent: true })
+    const item = lastList?.items.find(item => item.id === mail.id)
+    if (item) {
+      item.status = 'sent'
+      const source = [...$('messages').children].find(el => el.dataset.id === mail.id)
+      source?.replaceChildren(...row(item).childNodes)
+      if (selected === mail && source) await openMail(mail.id, source)
+    }
+    notify(t('Marked as submitted', '已标记为已提交'))
+  } catch (error) {
+    button.disabled = false
+    notify(error.message)
   }
-  letter.scrollTop = 0
-  $('tools').hidden = false
-  $('move').replaceChildren(icon(mail.trashed ? 'restore' : 'trash'), mail.trashed ? t('Restore', '还原') : t('Move to trash', '移到回收站'))
-  $('move').disabled = false
-  const sent = mail.folder === 'sent' && mail.status === 'sent'
-  const available = !mail.trashed && activeMailbox(mail.mailbox)
-  $('reply').hidden = !available || (!sent && mail.folder !== 'inbox')
-  $('reply').replaceChildren(icon(sent ? 'replyAll' : 'reply'), sent ? t('Reply all', '回复全部') : t('Reply', '回复'))
-  $('forwardMail').hidden = !available || !sent
-  $('toggleRead').hidden = mail.folder !== 'inbox' || !!mail.trashed
-  updateReadButton(mail.unread)
 }
 
 function updateReadButton(value) {
@@ -350,6 +398,9 @@ async function markRead(unreadValue) {
     if (source.classList.contains('unread') !== !!unreadValue) renderUnread(unread + (unreadValue ? 1 : -1))
     source.classList.toggle('unread', !!unreadValue)
     message.unread = unreadValue
+    const item = lastList?.items.find(item => item.id === message.id)
+    if (item) item.unread = unreadValue
+    source.querySelector('.read-status').textContent = readStatus(message)
   } catch (error) {
     notify(error.message)
   } finally {
@@ -359,6 +410,7 @@ async function markRead(unreadValue) {
 
 async function openMail(id, source) {
   const token = ++detailRequest
+  selected = null
   $('messages').querySelector('[aria-current]')?.removeAttribute('aria-current')
   source.setAttribute('aria-current', 'true')
   $('workspace').classList.add('reading')
@@ -370,7 +422,7 @@ async function openMail(id, source) {
     if (token !== detailRequest) return
     selected = message
     showLetter(message)
-    if (message.unread && !message.trashed && message.folder === 'inbox') markRead(0)
+    if (message.unread && !message.trashed && !message.contentUnavailable && message.folder === 'inbox') markRead(0)
   } catch (error) {
     if (token === detailRequest) {
       $('letter').replaceChildren(empty('alert', t('Could not open message', '无法打开邮件'), error.message, t('Retry', '重试'), () => openMail(id, source)))
@@ -381,13 +433,20 @@ async function openMail(id, source) {
 $('toggleRead').onclick = () => markRead(selected.unread ? 0 : 1)
 $('move').onclick = async () => {
   const message = selected
+  const token = detailRequest
   $('move').disabled = true
   try {
     await api(detailPath(message.id), { trashed: message.trashed ? 0 : 1 })
     notify(message.trashed ? t('Message restored', '邮件已还原') : t('Moved to trash', '邮件已移到回收站'))
-    if (selected === message) await loadList(page)
-    else for (const row of $('messages').children) {
-      if (row.dataset.id === message.id && message.trashed === Number(folder === 'trash')) row.remove()
+    if (token === detailRequest) return loadList(page)
+    if (!lastList || message.trashed !== Number(folder === 'trash')) return
+    const source = [...$('messages').children].find(el => el.dataset.id === message.id)
+    if (source) {
+      if (message.folder === 'inbox' && source.classList.contains('unread'))
+        renderUnread(unread + (message.trashed ? 1 : -1))
+      source.remove()
+      lastList.items = lastList.items.filter(item => item.id !== message.id)
+      if (!lastList.items.length) await loadList(page)
     }
   } catch (error) {
     if (selected === message) $('move').disabled = false
@@ -398,6 +457,7 @@ $('move').onclick = async () => {
 let lastAttempt
 let replyId
 let forwardId
+let forwardSource
 let replyAll = false
 let attached = []
 let sending = false
@@ -414,6 +474,7 @@ function resetDraft() {
   lastAttempt = null
   replyId = null
   forwardId = null
+  forwardSource = null
   replyAll = false
   $('composeTitle').textContent = t('Compose', '写信')
   $('recipientList').open = false
@@ -440,9 +501,12 @@ function sendHint() {
       hint = replyId ? t('Cannot confirm the reply address. Keep this draft and open the original message in a new tab.', '无法确认回复地址。请保留草稿，在新标签页打开原邮件后重新回复。') : t('Choose an active sender.', '请选择可用的发件地址。')
     }
   }
+  const sourceUnavailable = forwardSource && !activeMailbox(forwardSource)
+  if (sourceUnavailable) hint = t('Resume the original mailbox ' + forwardSource + ' before forwarding. Your draft is preserved.',
+    '请先恢复原发件邮箱 ' + forwardSource + ' 再转发。当前草稿已保留。')
   $('sendHint').textContent = hint
-  $('send').disabled = sending || !provider || provider === 'off'
-  $('draftSetup').hidden = provider !== 'off'
+  $('send').disabled = sending || !!sourceUnavailable || !provider || provider === 'off'
+  $('draftSetup').hidden = !!sourceUnavailable || provider !== 'off'
 }
 
 $('configureSender').onclick = () => {
@@ -453,7 +517,7 @@ $('configureSender').onclick = () => {
 }
 
 function editMail(source, forward = false) {
-  if (source && !activeMailbox(source.mailbox)) return
+  if (source && (source.contentUnavailable || !activeMailbox(source.mailbox))) return
   if (!hasDraft() && !mailboxes.length) return manage()
   if (source && hasDraft() && source.id !== (forward ? forwardId : replyId)) {
     if (!confirm(t(forward ? 'Discard the current draft and forward this message?' : 'Discard the current draft and reply?',
@@ -468,6 +532,7 @@ function editMail(source, forward = false) {
       replyAll = !forward && source.folder === 'sent'
       replyId = fields.replyId
       forwardId = fields.forwardId
+      if (forward) forwardSource = source.mailbox
       $('composeTitle').textContent = fields.title
       $('to').value = fields.to
       $('subject').value = fields.subject
@@ -682,8 +747,12 @@ function renderDns(row, result) {
     mx: t('Inbound MX', '收信 MX'), dkim: 'DKIM', spf: 'SPF',
     returnMx: t('Bounce MX', '退信 MX'), rsend: t('rsend alias', 'rsend 别名'),
   }
-  const sources = Object.values(result.sources || {})
-  const items = Object.entries(dnsLabels).map(([key, label]) => {
+  const sending = Array.isArray(result.requiredSending) ? result.requiredSending : ['dkim', 'spf', 'returnMx', 'rsend']
+  const keys = ['mx', ...sending]
+  const sources = keys.map(key => result.sources?.[key])
+  const matches = key => result[key] && result.sources?.[key] !== 'conflict'
+  const items = keys.map(key => {
+    const label = dnsLabels[key]
     const source = result.sources?.[key]
     if (source === 'conflict') return node('span', 'missing', label + t(' differs from Resend', ' 与 Resend 不符'))
     if (result[key]) return node('span', 'ok', label + ' ✓')
@@ -691,10 +760,10 @@ function renderDns(row, result) {
     if (source === 'error') return node('span', 'error', label + t(' lookup failed', ' 查询失败'))
     return node('span', 'missing', label + t(' unmatched', ' 未匹配'))
   })
-  const passed = Object.keys(dnsLabels).filter(key => result[key] && result.sources?.[key] !== 'conflict').length
+  const passed = keys.filter(matches).length
   const time = new Date().toLocaleTimeString(locale, { hour12: false })
   const google = sources.filter(s => s === 'google').length
-  const info = [t('Checked at ' + time, time + ' 已检查'), t('Public DNS ', '公开解析 ') + passed + '/5']
+  const info = [t('Checked at ' + time, time + ' 已检查'), t('Public DNS ', '公开解析 ') + passed + '/' + keys.length]
   info.push(result.resendCheck === 'matched' ? t('Checked against Resend', '已对照 Resend 当前值') : t('Format only', '仅检查格式'))
   if (google) info.push(t('Confirmed by Google DNS · ' + google, 'Google DNS 复核通过 ' + google + ' 项'))
   items.push(node('span', 'dns-note', info.join(' · ')))
@@ -707,8 +776,7 @@ function renderDns(row, result) {
   if (result.zoneUnavailable)
     items.push(node('span', 'dns-note', t('Could not read Cloudflare settings. Check again later.', '本次无法读取 Cloudflare 后台，请稍后复查。')))
   row.box.replaceChildren(...items)
-  row.sendingReady = result.resendCheck === 'matched' && !sources.includes('conflict') &&
-    result.dkim && result.spf && result.returnMx && result.rsend
+  row.sendingReady = result.resendCheck === 'matched' && sending.length > 0 && sending.every(matches)
 }
 
 function syncSetupDns(domain, row) {
@@ -848,7 +916,7 @@ function lockControls(value) {
     '#addMailbox button, #address, .domain button, #setupPanel button, #setupPanel input, #setupPanel select'
   )) control.disabled = value
   if (setup.open && dnsRows.get(domainOf(editing))?.pending) $('checkSetupDns').disabled = true
-  if (setup.open) updateSendingNotice()
+  if (setup.open) updateSetupButton()
 }
 
 function feedback(message = '', error = '') {
@@ -900,7 +968,8 @@ function sendingBackup(domain) {
     status.textContent = t('Loading backup…', '正在读取备份…')
     try {
       const backup = await api('setup/sending-backup', { domain })
-      if (!box.isConnected || !settings.open || box.closest('dialog')?.open !== true) return
+      const dialog = box.closest('dialog')
+      if (!box.isConnected || !dialog?.open || (dialog === setup && domainOf(editing) !== domain)) return
       if (backup.domain !== domain || !backup.createdAt || !Array.isArray(backup.rows))
         throw new Error(t('Could not verify the backup. Reopen this dialog and try again.', '无法确认备份内容，请重新打开后再试。'))
       downloadJson(domain + '-sending-dns-' + backup.createdAt, backup)
@@ -1145,6 +1214,14 @@ function managedSending() {
   return auto.cloudflare && auto.resend && auto.domains?.includes(domainOf(editing))
 }
 
+// A saved Cloudflare token cannot write DNS for a temporary Resend team.
+// Reject this combination before Quick setup gets a chance to change routing.
+function blockedSendingDns() {
+  const write = pane === 'quick' ? activeMailbox(editing)?.send !== 'resend' :
+    pane === 'sending' && $('writeDns').checked
+  return write && auto.cloudflare && !auto.resend && auto.domains?.includes(domainOf(editing))
+}
+
 function updateSendingNotice() {
   const notice = $('sendingNotice')
   if (!setup.open || verification) return
@@ -1291,7 +1368,7 @@ function updateSetupButton() {
   const button = $('applySetup')
   updateSendingNotice()
   button.classList.toggle('overwrite', replace || replaceDns)
-  button.disabled = busy || (replace && !mxConfirmation()) || (replaceDns && !sendingConfirmation())
+  button.disabled = busy || blockedSendingDns() || (replace && !mxConfirmation()) || (replaceDns && !sendingConfirmation())
   if (replaceDns) {
     button.textContent = t('Replace sending DNS and verify', '覆盖发信 DNS 并验证')
     if (sendingPlan) {
@@ -1456,8 +1533,11 @@ async function loadForwarding() {
     last.textContent = t('No forwarding history', '暂无转发记录')
     if (current.last) {
       const sent = current.last.status === 'sent'
+      const uncertain = ['pending', 'unknown'].includes(current.last.status)
       last.replaceChildren(t('Last forwarding attempt · ', '上次转发记录　'), timestamp(current.last.at, true),
-        node('strong', sent ? 'forward-ok' : 'error', sent ? t(' · Submitted for forwarding', ' · 已提交转发') : t(' · Forwarding failed', ' · 转发失败')))
+        node('strong', sent ? 'forward-ok' : 'error', sent ? t(' · Submitted for forwarding', ' · 已提交转发') :
+          uncertain ? t(' · Forwarding unconfirmed. Check the destination inbox.', ' · 转发结果待确认，请核对目标收件箱。') :
+            t(' · Forwarding failed', ' · 转发失败')))
     }
     if (current.paused) last.append(t('. Forwarding results are not recorded while paused.', '。暂停期间不记录转发结果。'))
     $('forwardForm').hidden = false
@@ -1517,6 +1597,8 @@ $('saveForward').onclick = async () => {
 }
 
 function setupOptions() {
+  const blocked = !!blockedSendingDns()
+  $('setupBlocked').hidden = !blocked
   if (pane === 'forwarding') {
     $('automatic').hidden = $('mxMigration').hidden = true
     updateSendingNotice()
@@ -1534,18 +1616,19 @@ function setupOptions() {
 
   $('setupState').textContent = summary(box)
   $('automatic').hidden = !automatic
-  $('cfCredentials').hidden = !cfNeeded || !!useCloudflare
-  $('cfManaged').hidden = !cfNeeded || !useCloudflare
-  $('resendCredentials').hidden = !sendingNeeded || !!useResend
+  $('cfCredentials').hidden = blocked || !cfNeeded || !!useCloudflare
+  $('cfManaged').hidden = blocked || !cfNeeded || !useCloudflare
+  $('resendCredentials').hidden = blocked || !sendingNeeded || !!useResend
   $('resendManaged').hidden = !sendingNeeded || !useResend
   $('temporary').hidden = $('cfCredentials').hidden && $('resendCredentials').hidden
   $('routeHint').textContent = routeHints()[mode]
   $('enableOption').hidden = mode === 'check'
   $('catchOption').hidden = mode !== 'catch_all'
-  $('mxMigration').hidden = pane !== 'quick' && !(pane === 'routing' && mode === 'exact')
+  $('mxMigration').hidden = blocked || (pane !== 'quick' && !(pane === 'routing' && mode === 'exact'))
   $('mxOption').hidden = !useCloudflare
   $('mxUnavailable').hidden = !!useCloudflare
   $('replaceDnsOption').hidden = !useCloudflare || !useResend || pane !== 'sending'
+  $('quick').hidden = pane !== 'quick' || blocked
   $('quickInfo').textContent = sendingNeeded
     ? t('Check incoming mail routes, then set up DNS for sending. ', '先检查收信路由，再配置发信 DNS。') + (managedSending()
       ? t('Keep this dialog open. Verification is checked for up to 5 minutes. Once verified, the sending key is saved automatically.', '保持窗口打开，系统会自动复查验证状态，最长 5 分钟。通过后自动保存发信密钥。')
@@ -1651,6 +1734,7 @@ function needed(id, message) {
 }
 
 function validateSetup() {
+  if (blockedSendingDns()) throw new Error($('setupBlocked').textContent)
   if (pane === 'manual') {
     if (!$('replaceOption').hidden) needed('replaceKey', t('Confirm that you want to replace the existing domain sending key.', '请确认替换已有的域名发信密钥。'))
     needed('sendKey', t('Enter a Sending access key restricted to this domain.', '请填写仅限此域名的 Sending access 发信密钥。'))
@@ -1765,7 +1849,6 @@ async function applySetup(authorizeOnly = false) {
     }
     feedback(messages.join('\n'), errorText)
     lockControls(false)
-    if (setup.open) updateSetupButton()
   }
 }
 $('applySetup').onclick = $('saveKey').onclick = () => applySetup()

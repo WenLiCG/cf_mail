@@ -13,8 +13,11 @@ async function authenticate(request,env) {
     jwks ??= createRemoteJWKSet(new URL(env.ACCESS_ISSUER+'/cdn-cgi/access/certs'));
     const {payload} = await jwtVerify(token,jwks,{issuer:env.ACCESS_ISSUER,
       audience:env.ACCESS_AUD,algorithms:['RS256'],requiredClaims:['exp','iat','email']});
+    const owners = JSON.parse(env.OWNERS);
+    if (!Array.isArray(owners) || !owners.length ||
+        !owners.every(owner => typeof owner === 'string' && /^[^@\s]+@[^@\s]+$/.test(owner.trim()))) return null;
     const email = payload.email.toLowerCase();
-    return JSON.parse(env.OWNERS).includes(email) ? email : null;
+    return owners.some(owner => owner.trim().toLowerCase() === email) ? email : null;
   } catch { return null; }
 }
 
